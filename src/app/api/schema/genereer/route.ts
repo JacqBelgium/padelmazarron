@@ -15,8 +15,8 @@ const standaardRondeDuurDagen = 7
 
 export async function POST(request: NextRequest) {
   try {
-    const { wedstrijd_id, bevestig_wissen } = await request.json()
-    if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id vereist' }, { status: 400 })
+    const { wedstrijd_id } = await request.json()
+    if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id is required.' }, { status: 400 })
 
     const toegang = await requireWedstrijdAccess(wedstrijd_id)
     if (!toegang.ok) return toegang.response
@@ -32,10 +32,10 @@ export async function POST(request: NextRequest) {
       .eq('id', wedstrijd_id)
       .single()
 
-    if (!wedstrijd) return NextResponse.json({ fout: 'Wedstrijd niet gevonden' }, { status: 404 })
+    if (!wedstrijd) return NextResponse.json({ fout: 'Competition not found.' }, { status: 404 })
     // 'Concept' when the competition is being started, 'Actief' when the schedule is regenerated.
     if (wedstrijd.status !== 'Concept' && wedstrijd.status !== 'Actief')
-      return NextResponse.json({ fout: 'Wedstrijd moet Concept of Actief zijn' }, { status: 400 })
+      return NextResponse.json({ fout: 'Only a draft or active competition can get a schedule.' }, { status: 400 })
 
     // Players: confirmed participants whose speler is still active.
     const { data: deelnames, error: deelnamesFout } = await admin
@@ -51,11 +51,11 @@ export async function POST(request: NextRequest) {
     // Compute everything first; nothing is deleted unless a usable schedule exists.
     const schema = genereerWhist(n)
     if (!schema)
-      return NextResponse.json({ fout: `A schedule for ${n} players is not available` }, { status: 422 })
+      return NextResponse.json({ fout: `A schedule for ${n} participants is not available.` }, { status: 422 })
 
     const datumVan = parseDatum(wedstrijd.datum_van)
     if (datumVan === null)
-      return NextResponse.json({ fout: 'The competition has no valid start date' }, { status: 400 })
+      return NextResponse.json({ fout: 'The competition has no valid start date.' }, { status: 400 })
 
     const maxRondes = n - 1
     const k = Number.isInteger(wedstrijd.aantal_rondes) && wedstrijd.aantal_rondes >= 1 && wedstrijd.aantal_rondes <= maxRondes
@@ -87,9 +87,16 @@ export async function POST(request: NextRequest) {
     if (rondeIds.length > 0) {
       const { data: bestaandeGroepen, error: groepenFout } = await admin
         .from('groepen')
-        .select('id')
+        .select('id, status')
         .in('ronde_id', rondeIds)
       if (groepenFout) throw groepenFout
+
+      // Not possible once any result or outcome other than planned exists: no override.
+      const geenSchemaMeer = NextResponse.json(
+        { fout: 'The schedule cannot be regenerated because results or outcomes have already been entered for this competition.' },
+        { status: 409 })
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((bestaandeGroepen ?? []).some((g: any) => g.status && g.status !== 'gepland')) return geenSchemaMeer
 
       const groepIds = (bestaandeGroepen ?? []).map((g: { id: string }) => g.id)
       if (groepIds.length > 0) {
@@ -97,11 +104,9 @@ export async function POST(request: NextRequest) {
           .from('sets')
           .select('id', { count: 'exact', head: true })
           .in('groep_id', groepIds)
-          .not('games_team1', 'is', null)
+          .or('games_team1.not.is.null,games_team2.not.is.null')
         if (setsFout) throw setsFout
-
-        if ((count ?? 0) > 0 && bevestig_wissen !== true)
-          return NextResponse.json({ fout: 'Results already entered' }, { status: 409 })
+        if ((count ?? 0) > 0) return geenSchemaMeer
       }
     }
 
@@ -201,6 +206,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Schema generatie fout:', foutCode(error))
-    return NextResponse.json({ fout: 'Interne serverfout' }, { status: 500 })
+    return NextResponse.json({ fout: 'Something went wrong. Please try again.' }, { status: 500 })
   }
 }

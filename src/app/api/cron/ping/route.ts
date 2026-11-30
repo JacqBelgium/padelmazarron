@@ -80,19 +80,19 @@ export async function GET(request: Request) {
   await resend.emails.send({
     from: 'noreply@pickmynumbers.eu',
     to: 'jacqvandersteen@gmail.com',
-    subject: `RacketComp Daily Update — ${new Date().toLocaleDateString('nl-BE')}`,
+    subject: `RacketComp Daily Update — ${new Date().toLocaleDateString('en-GB')}`,
     html: `
       <h2>RacketComp Daily Update</h2>
-      <p>Database is actief en gezond ✓</p>
+      <p>The database is active and healthy ✓</p>
       <table>
-        <tr><td><strong>Clubs:</strong></td><td>${clubs}</td></tr>
-        <tr><td><strong>Spelers:</strong></td><td>${spelers}</td></tr>
-        <tr><td><strong>Wedstrijden:</strong></td><td>${wedstrijden}</td></tr>
-        <tr><td><strong>Sets gespeeld:</strong></td><td>${sets}</td></tr>
+        <tr><td><strong>Organisations:</strong></td><td>${clubs}</td></tr>
+        <tr><td><strong>Players:</strong></td><td>${spelers}</td></tr>
+        <tr><td><strong>Competitions:</strong></td><td>${wedstrijden}</td></tr>
+        <tr><td><strong>Matches with results:</strong></td><td>${sets}</td></tr>
         <tr><td><strong>Expired invitations:</strong></td><td>${verlopenUitnodigingen ?? 'error'}</td></tr>
         <tr><td><strong>Rounds opened:</strong></td><td>${geopendeRondes ?? 'error'}</td></tr>
       </table>
-      <p>Volgende update morgen.</p>
+      <p>Next update tomorrow.</p>
       <p><a href="https://racketcomp.eu">racketcomp.eu</a></p>
     `,
   })

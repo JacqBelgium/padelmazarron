@@ -8,9 +8,24 @@ export const RONDE_DUUR_MIN = 1
 export const RONDE_DUUR_MAX = 60
 export const SPEELDUUR_MIN = 15
 export const SPEELDUUR_MAX = 600
+// Fallback forfeit games when a stored competition has none (the old column default).
 export const STANDAARD_FORFAIT_GAMES = 5
 export const FORFAIT_GAMES_MIN = 0
 export const FORFAIT_GAMES_MAX = 99
+export const TOTAAL_GAMES_MIN = 1
+export const TOTAAL_GAMES_MAX = 99
+
+// Match duration choices and the totals they suggest. The forfeit suggestion is half of the total.
+export const SPEELDUUR_KEUZES = [60, 90] as const
+export const STANDAARD_SPEELDUUR = 90
+const TOTAAL_VOOR_SPEELDUUR: Record<number, number> = { 60: 24, 90: 32 }
+
+export function voorgesteldTotaal(speelduur: string): number | null {
+  return TOTAAL_VOOR_SPEELDUUR[Number(speelduur)] ?? null
+}
+export function voorgesteldForfait(totaal: number) {
+  return Math.round(totaal / 2)
+}
 
 // Form values are kept as strings so optional fields can be empty.
 export type InstellingenWaarden = {
@@ -18,11 +33,17 @@ export type InstellingenWaarden = {
   maxDeelnemers: string
   rondeDuurDagen: string
   aantalRondes: string
-  speelduurMinuten: string
+  speelduurMinuten: string // '' = not set (only possible for an existing competition)
   spelregels: string
+  gamesPerWedstrijd: string // total games per match; '' for a legacy competition
   forfaitGames: string
   // Show missed rounds (F) on the public standings and PDF. Editable at any time.
   toonForfaitsPubliek: boolean
+  // Not form fields:
+  // - opgeslagenSpeelduur: the stored duration, kept as an extra option when it is not 60 or 90.
+  // - legacy: existing competition without a total (games_per_wedstrijd null); no total is ever written.
+  opgeslagenSpeelduur: string
+  legacy: boolean
 }
 
 export type InstellingenPayload = {
@@ -33,19 +54,44 @@ export type InstellingenPayload = {
   aantal_rondes: number | null
   speelduur_minuten: number | null
   spelregels: string | null
+  // Left out for a legacy competition, so an existing competition never gets a total.
+  games_per_wedstrijd?: number
   forfait_games: number
   toon_forfaits_publiek: boolean
 }
 
+// New competitions: 90 minutes, total 32, forfeit 16.
 export const legeInstellingen: InstellingenWaarden = {
   datumVan: '',
   maxDeelnemers: String(STANDAARD_MAX_DEELNEMERS),
   rondeDuurDagen: String(STANDAARD_RONDE_DUUR),
   aantalRondes: '',
-  speelduurMinuten: '',
+  speelduurMinuten: String(STANDAARD_SPEELDUUR),
   spelregels: '',
-  forfaitGames: String(STANDAARD_FORFAIT_GAMES),
+  gamesPerWedstrijd: String(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR]),
+  forfaitGames: String(voorgesteldForfait(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR])),
   toonForfaitsPubliek: false,
+  opgeslagenSpeelduur: '',
+  legacy: false,
+}
+
+// Applies a change to one field. Each field follows the field above it:
+// - a duration of 60 or 90 refills the total (24 or 32) and then the forfeit (half of the total, rounded);
+// - a valid total refills the forfeit.
+// Both fields stay editable by hand, but the next change above overwrites them.
+// A legacy competition has no total: the duration then never touches the forfeit.
+export function pasVeldAan<K extends keyof InstellingenWaarden>(w: InstellingenWaarden, veld: K, waarde: InstellingenWaarden[K]): InstellingenWaarden {
+  const nieuw = { ...w, [veld]: waarde }
+  if (veld === 'speelduurMinuten') {
+    const totaal = voorgesteldTotaal(String(waarde))
+    if (totaal === null || w.legacy) return nieuw
+    nieuw.gamesPerWedstrijd = String(totaal)
+    nieuw.forfaitGames = String(voorgesteldForfait(totaal))
+  } else if (veld === 'gamesPerWedstrijd' && !w.legacy) {
+    const totaal = geheelGetal(String(waarde))
+    if (Number.isInteger(totaal) && totaal >= TOTAAL_GAMES_MIN && totaal <= TOTAAL_GAMES_MAX) nieuw.forfaitGames = String(voorgesteldForfait(totaal))
+  }
+  return nieuw
 }
 
 type WedstrijdInstellingenBron = {
@@ -55,21 +101,35 @@ type WedstrijdInstellingenBron = {
   aantal_rondes?: number | null
   speelduur_minuten?: number | null
   spelregels?: string | null
+  games_per_wedstrijd?: number | null
   forfait_games?: number | null
   toon_forfaits_publiek?: boolean | null
 }
 
 export function waardenUitWedstrijd(w: WedstrijdInstellingenBron): InstellingenWaarden {
+  const speelduur = w.speelduur_minuten ? String(w.speelduur_minuten) : ''
+  const totaal = w.games_per_wedstrijd ?? null
+  const forfait = w.forfait_games ?? STANDAARD_FORFAIT_GAMES
   return {
     datumVan: w.datum_van ? w.datum_van.slice(0, 10) : '',
     maxDeelnemers: String(w.max_deelnemers ?? STANDAARD_MAX_DEELNEMERS),
     rondeDuurDagen: String(w.ronde_duur_dagen ?? STANDAARD_RONDE_DUUR),
     aantalRondes: w.aantal_rondes ? String(w.aantal_rondes) : '',
-    speelduurMinuten: w.speelduur_minuten ? String(w.speelduur_minuten) : '',
+    speelduurMinuten: speelduur,
     spelregels: w.spelregels ?? '',
-    forfaitGames: String(w.forfait_games ?? STANDAARD_FORFAIT_GAMES),
+    gamesPerWedstrijd: totaal === null ? '' : String(totaal),
+    forfaitGames: String(forfait),
     toonForfaitsPubliek: w.toon_forfaits_publiek === true,
+    opgeslagenSpeelduur: speelduur,
+    legacy: totaal === null,
   }
+}
+
+// 'Match: 90 min, 32 games, forfait 16' (value part), or only the duration for a legacy competition.
+export function wedstrijdSamenvatting(w: { speelduur_minuten?: number | null; games_per_wedstrijd?: number | null; forfait_games?: number | null }) {
+  const duur = w.speelduur_minuten ? `${w.speelduur_minuten} min` : 'Not set'
+  if (w.games_per_wedstrijd == null) return duur
+  return `${duur}, ${w.games_per_wedstrijd} games, forfait ${w.forfait_games ?? STANDAARD_FORFAIT_GAMES}`
 }
 
 const geheelGetal = (waarde: string) => (/^\d+$/.test(waarde.trim()) ? Number(waarde.trim()) : NaN)
@@ -125,15 +185,24 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
       return { fout: `Number of rounds must be between 1 and ${max - 1}.` }
   }
 
-  let speelduur: number | null = null
-  if (waarden.speelduurMinuten.trim()) {
-    speelduur = geheelGetal(waarden.speelduurMinuten)
-    if (!Number.isInteger(speelduur) || speelduur < SPEELDUUR_MIN || speelduur > SPEELDUUR_MAX)
-      return { fout: `Match duration must be between ${SPEELDUUR_MIN} and ${SPEELDUUR_MAX} minutes.` }
+  // Required: 60 or 90, or a stored other value that is kept.
+  if (!waarden.speelduurMinuten.trim()) return { fout: 'Choose a match duration.' }
+  const speelduur = geheelGetal(waarden.speelduurMinuten)
+  if (!Number.isInteger(speelduur) || speelduur < SPEELDUUR_MIN || speelduur > SPEELDUUR_MAX)
+    return { fout: `Match duration must be between ${SPEELDUUR_MIN} and ${SPEELDUUR_MAX} minutes.` }
+
+  // Total games per match: 1 to 99. A legacy competition has none and never gets one.
+  let totaal: number | null = null
+  if (!waarden.legacy) {
+    totaal = geheelGetal(waarden.gamesPerWedstrijd)
+    if (!Number.isInteger(totaal) || totaal < TOTAAL_GAMES_MIN || totaal > TOTAAL_GAMES_MAX)
+      return { fout: `Total games per match must be a whole number from ${TOTAAL_GAMES_MIN} to ${TOTAAL_GAMES_MAX}.` }
   }
 
   const forfait = leesForfaitGames(waarden.forfaitGames)
   if ('fout' in forfait) return forfait
+  if (totaal !== null && forfait.forfait_games > totaal)
+    return { fout: `Forfait games cannot be more than the total games per match (${totaal}).` }
 
   const einddatum = berekenEinddatum(waarden)
   if (!einddatum) return { fout: 'Could not compute the end date.' }
@@ -147,6 +216,7 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
       aantal_rondes: aantalRondes,
       speelduur_minuten: speelduur,
       spelregels: waarden.spelregels.trim() || null,
+      ...(totaal !== null ? { games_per_wedstrijd: totaal } : {}),
       forfait_games: forfait.forfait_games,
       toon_forfaits_publiek: waarden.toonForfaitsPubliek,
     },

@@ -7,6 +7,7 @@ import { useDemo } from '@/lib/useDemo'
 import type { Speler } from '@/types/database'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
+import Bevestiging from '@/components/Bevestiging'
 
 export default function BewerkSpelerPage() {
   const [speler, setSpeler] = useState<Speler | null>(null)
@@ -19,10 +20,13 @@ export default function BewerkSpelerPage() {
   const [fout, setFout] = useState('')
   const [laden, setLaden] = useState(true)
   const [opslaan, setOpslaan] = useState(false)
+  const [blokkeerVraag, setBlokkeerVraag] = useState(false)
+  const [blokkeren, setBlokkeren] = useState(false)
+  const [bericht, setBericht] = useState('')
   const router = useRouter()
   const params = useParams()
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
 
   useEffect(() => { laadSpeler() }, [])
@@ -45,20 +49,54 @@ export default function BewerkSpelerPage() {
     e.preventDefault()
     if (isDemo) return
     setOpslaan(true)
+    // Blocking and unblocking go only through the buttons (server routes): a blocked player keeps its status here.
     const { error } = await supabase
       .from('spelers')
-      .update({ voornaam, achternaam, geslacht, email, whatsapp: whatsapp || null, status })
+      .update({ voornaam, achternaam, geslacht, email, whatsapp: whatsapp || null, ...(geblokkeerd ? {} : { status }) })
       .eq('id', params.id)
     if (error) { setFout(`Error: ${error.message}`); setOpslaan(false) }
     else router.push('/beheer/spelers')
   }
 
-  async function handleVerwijderen() {
+  // Unblock: status back to Active, no participant check.
+  async function handleDeblokkeren() {
     if (isDemo) return
-    if (!confirm(`Delete ${voornaam} ${achternaam}?`)) return
-    await supabase.from('spelers').delete().eq('id', params.id)
-    router.push('/beheer/spelers')
+    setBlokkeren(true); setFout(''); setBericht('')
+    try {
+      const response = await fetch(`/api/spelers/${params.id}/deblokkeer`, { method: 'POST', cache: 'no-store' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) { setFout(data.fout || 'Could not unblock this player.'); return }
+      await laadSpeler()
+      setBericht('✓ Player unblocked. The status is Active again.')
+    } catch {
+      setFout('Something went wrong. Please try again.')
+    } finally {
+      setBlokkeren(false)
+    }
   }
+
+  // Block instead of delete: the server refuses while the player is a participant in a competition that
+  // is not finished, and the page shows that message. Only a successful block returns to the list.
+  async function handleBlokkeren() {
+    if (isDemo) return
+    setBlokkeren(true); setFout('')
+    try {
+      const response = await fetch(`/api/spelers/${params.id}/blokkeer`, { method: 'POST', cache: 'no-store' })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.ok) {
+        setFout(data.fout || 'Could not block this player.')
+        setBlokkeerVraag(false)
+        return
+      }
+      router.push('/beheer/spelers')
+    } catch {
+      setFout('Something went wrong. Please try again.')
+    } finally {
+      setBlokkeren(false)
+    }
+  }
+
+  const geblokkeerd = speler?.status === 'Geblokkeerd'
 
   const inputStyle = {
     width: '100%', padding: '12px 16px',
@@ -85,15 +123,10 @@ export default function BewerkSpelerPage() {
 
       <TenantNav back={{ href: '/beheer/spelers', label: 'Players' }} />
 
-      {isDemo && (
-        <div style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
-          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only</span>
-        </div>
-      )}
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
           <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>
             {isDemo ? 'View player' : 'Edit player'}
           </h1>
@@ -139,13 +172,26 @@ export default function BewerkSpelerPage() {
 
             <div style={{ marginBottom: '28px' }}>
               <label style={labelStyle}>Status</label>
-              <select value={status} onChange={e => setStatus(e.target.value)} style={inputStyle} disabled={isDemo}>
-                <option value="Actief">Active</option>
-                <option value="Afgemeld">Unsubscribed</option>
-                <option value="Geblokkeerd">Blocked</option>
-              </select>
+              {geblokkeerd ? (
+                // Blocked: shown read-only; use 'Unblock player' to change it.
+                <select value="Geblokkeerd" style={{ ...inputStyle, background: '#F9FAFB' }} disabled>
+                  <option value="Geblokkeerd">Blocked</option>
+                </select>
+              ) : (
+                <select value={status} onChange={e => setStatus(e.target.value)} style={inputStyle} disabled={isDemo}>
+                  <option value="Actief">Active</option>
+                  <option value="Afgemeld">Unsubscribed</option>
+                  {/* A stored value other than these (e.g. Verwijderd) stays visible. */}
+                  {status !== 'Actief' && status !== 'Afgemeld' && <option value={status}>{status}</option>}
+                </select>
+              )}
             </div>
 
+            {bericht && (
+              <div role="status" style={{ background: '#DCFCE7', border: '1px solid #BBF7D0', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', color: '#166534', fontSize: '14px', fontWeight: 600 }}>
+                {bericht}
+              </div>
+            )}
             {fout && (
               <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', color: '#DC2626', fontSize: '14px' }}>
                 {fout}
@@ -163,12 +209,28 @@ export default function BewerkSpelerPage() {
                   Back
                 </a>
               </div>
-              {!isDemo && (
-                <button type="button" onClick={handleVerwijderen} style={{ background: 'transparent', border: 'none', color: '#DC2626', fontSize: '14px', cursor: 'pointer', fontWeight: 600 }}>
-                  Delete player
+              {!isDemo && geblokkeerd && (
+                <button type="button" onClick={handleDeblokkeren} disabled={blokkeren} style={{ background: 'transparent', border: 'none', color: '#1F5C99', fontSize: '14px', cursor: 'pointer', fontWeight: 600 }}>
+                  {blokkeren ? 'Unblocking...' : 'Unblock player'}
+                </button>
+              )}
+              {!isDemo && !geblokkeerd && (
+                <button type="button" onClick={() => { setBlokkeerVraag(true); setFout(''); setBericht('') }} disabled={blokkeerVraag} style={{ background: 'transparent', border: 'none', color: '#DC2626', fontSize: '14px', cursor: 'pointer', fontWeight: 600 }}>
+                  Block player
                 </button>
               )}
             </div>
+            {!isDemo && !geblokkeerd && blokkeerVraag && (
+              <Bevestiging
+                vraag={`Block ${voornaam} ${achternaam}?`}
+                details="The player is no longer offered when you choose participants, and keeps appearing in existing results and standings. You can unblock the player later."
+                bezig={blokkeren}
+                gevaarlijk
+                bevestigTekst="Block player"
+                onBevestig={handleBlokkeren}
+                onAnnuleer={() => setBlokkeerVraag(false)}
+              />
+            )}
 
           </form>
         </div>

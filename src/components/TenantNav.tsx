@@ -3,6 +3,7 @@
 import React from 'react'
 import type { Tenant } from '@/lib/useTenant'
 import { useTenantContext } from '@/lib/TenantContext'
+import { rolLabel } from '@/lib/labels'
 
 interface TenantNavProps {
   back?: { href: string; label: string }
@@ -19,26 +20,46 @@ function RacketCompLogo() {
   )
 }
 
+// Header of every admin page: organisation name, role label, account email and a DEMO badge, with the
+// demo banner under it for a demo user. With `theme` (the branding preview) only the bar itself is shown.
 export default function TenantNav({ back, children, theme }: TenantNavProps) {
-  const { primaryColor, secondaryColor, logoUrl, naam } = { ...useTenantContext(), ...theme }
+  const context = useTenantContext()
+  const { primaryColor, secondaryColor, logoUrl, naam } = { ...context, ...theme }
+  const account = theme ? null : context.account
 
   return (
-    <nav style={{ background: primaryColor, padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <a href="https://racketcomp.eu" aria-label={`${naam} home`} style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none', color: '#fff', fontWeight: 900, fontSize: '18px', letterSpacing: '-0.5px' }}>
-        {logoUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={logoUrl} alt="" width={40} height={40} style={{ display: 'block', objectFit: 'contain' }} />
-        ) : (
-          <RacketCompLogo />
-        )}
-        <span style={{ color: '#fff', fontWeight: 900 }}>{naam}</span>
-      </a>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-        {children}
-        {back && (
-          <a href={back.href} style={{ color: secondaryColor, textDecoration: 'none', fontSize: '13px' }}>← {back.label}</a>
-        )}
-      </div>
-    </nav>
+    <>
+      <nav style={{ background: primaryColor, padding: '16px 32px', display: 'flex', flexWrap: 'wrap', gap: '12px 20px', justifyContent: 'space-between', alignItems: 'center' }}>
+        <a href="https://racketcomp.eu" aria-label={`${naam} home`} style={{ display: 'flex', alignItems: 'center', gap: '10px', textDecoration: 'none', color: '#fff', fontWeight: 900, fontSize: '18px', letterSpacing: '-0.5px', minWidth: 0 }}>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt="" width={40} height={40} style={{ display: 'block', objectFit: 'contain' }} />
+          ) : (
+            <RacketCompLogo />
+          )}
+          <span style={{ color: '#fff', fontWeight: 900 }}>{naam}</span>
+        </a>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 20px', minWidth: 0 }}>
+          {account && (
+            <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              {account.isDemo && (
+                <span style={{ background: '#F97316', color: '#ffffff', padding: '3px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 800, letterSpacing: '1px' }}>DEMO</span>
+              )}
+              <span style={{ background: 'rgba(255,255,255,0.12)', color: '#ffffff', padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>{rolLabel(account.rol)}</span>
+              {account.email && <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: '13px', overflowWrap: 'anywhere' }}>{account.email}</span>}
+            </span>
+          )}
+          {children}
+          {back && (
+            <a href={back.href} style={{ color: secondaryColor, textDecoration: 'none', fontSize: '13px' }}>← {back.label}</a>
+          )}
+        </div>
+      </nav>
+      {account?.isDemo && (
+        <div role="status" style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
+          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only. You can browse but not make changes.</span>
+        </div>
+      )}
+    </>
   )
 }

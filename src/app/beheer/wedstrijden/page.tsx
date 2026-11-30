@@ -8,6 +8,8 @@ import { aantalRondesVan } from '@/lib/wedstrijd-instellingen'
 
 // The number of existing rounds comes along with the competition (embedded count).
 type WedstrijdMetRondes = Wedstrijd & { rondes?: { count: number }[] }
+import { competitieStatusLabel } from '@/lib/labels'
+import { CompetitieNaam } from '@/components/TestBadge'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 
@@ -15,7 +17,7 @@ export default function WedstrijdenPage() {
   const [wedstrijden, setWedstrijden] = useState<WedstrijdMetRondes[]>([])
   const [laden, setLaden] = useState(true)
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
 
   useEffect(() => { laadWedstrijden() }, [])
@@ -62,11 +64,6 @@ export default function WedstrijdenPage() {
     return { bg: '#FEF9C3', color: '#854D0E' }
   }
 
-  const statusLabel = (status: string) => {
-    if (status === 'Actief') return 'Active'
-    if (status === 'Afgesloten') return 'Closed'
-    return 'Draft'
-  }
 
   if (laden) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter, sans-serif', background: primaryColor }}>
@@ -79,16 +76,11 @@ export default function WedstrijdenPage() {
 
       <TenantNav back={{ href: '/beheer', label: 'Dashboard' }} />
 
-      {isDemo && (
-        <div style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
-          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only</span>
-        </div>
-      )}
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div>
-            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
             <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Competitions</h1>
           </div>
           {!isDemo && (
@@ -116,14 +108,14 @@ export default function WedstrijdenPage() {
               return (
                 <div key={w.id} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
-                    <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', margin: '0 0 6px 0' }}>{w.naam}</h3>
+                    <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', margin: '0 0 6px 0' }}><CompetitieNaam naam={w.naam} /></h3>
                     <p style={{ color: '#9CA3AF', fontSize: '13px', margin: 0 }}>
-                      {w.datum_van} · {aantalRondesVan(w, w.rondes?.[0]?.count ?? 0)} rounds · {w.max_deelnemers} players
+                      {w.datum_van} · {aantalRondesVan(w, w.rondes?.[0]?.count ?? 0)} rounds · {w.max_deelnemers} participants
                     </p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <span style={{ background: s.bg, color: s.color, padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>
-                      {statusLabel(w.status)}
+                      {competitieStatusLabel(w.status)}
                     </span>
                     <a href={`/beheer/wedstrijden/${w.id}`} style={{ color: '#1F5C99', textDecoration: 'none', fontSize: '13px', fontWeight: 600 }}>
                       {isDemo ? 'View →' : 'Manage →'}

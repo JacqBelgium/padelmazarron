@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
+import { competitieStatusLabel } from '@/lib/labels'
 
 export default function ClubPage({ params }: { params: { id: string } }) {
   const [club, setClub] = useState<any>(null)
@@ -42,7 +43,7 @@ export default function ClubPage({ params }: { params: { id: string } }) {
 
   if (!club) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter, sans-serif' }}>
-      Club not found.
+      Organisation not found.
     </div>
   )
 
@@ -94,7 +95,7 @@ export default function ClubPage({ params }: { params: { id: string } }) {
                     padding: '4px 12px', borderRadius: '20px',
                     fontSize: '12px', fontWeight: 600,
                   }}>
-                    {w.status}
+                    {competitieStatusLabel(w.status)}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>

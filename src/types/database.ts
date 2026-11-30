@@ -48,6 +48,8 @@ export interface Wedstrijd {
   ronde_duur_dagen?: number | null; aantal_rondes?: number | null
   speelduur_minuten?: number | null; spelregels?: string | null
   forfait_games?: number | null; toon_forfaits_publiek?: boolean | null
+  // Total games per match (1 to 99); null for a legacy competition without a total.
+  games_per_wedstrijd?: number | null
 }
 
 export interface Deelname {

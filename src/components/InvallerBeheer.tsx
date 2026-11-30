@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { invallerVoor, spelerNaam, type MatchInfo } from '@/lib/ronde-weergave'
+import Bevestiging from '@/components/Bevestiging'
 
 interface Kandidaat { id: string; naam: string; bron: 'wachtlijst' | 'club'; niveau: 'gelijk' | 'onbekend' }
 
@@ -23,20 +24,6 @@ export function invallerFoutTekst(code: unknown) {
 const linkStijl = {
   background: 'none', border: 'none', padding: 0, color: '#1F5C99',
   fontSize: '12px', fontWeight: 600, cursor: 'pointer', textDecoration: 'underline',
-}
-
-// Inline confirmation with 'Yes' and 'Cancel' (instead of window.confirm, which browsers can suppress).
-function Bevestiging({ vraag, bezig, onJa, onAnnuleer }: { vraag: string; bezig: boolean; onJa: () => void; onAnnuleer: () => void }) {
-  return (
-    <div role="alertdialog" aria-label={vraag} style={{ margin: '6px 0 0 0', padding: '10px 12px', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: '8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
-      <span style={{ fontSize: '13px', color: '#374151', flex: '1 1 220px' }}>{vraag}</span>
-      <button type="button" onClick={onJa} disabled={bezig} autoFocus
-        style={{ background: '#1F5C99', color: '#ffffff', padding: '5px 14px', borderRadius: '6px', border: 'none', fontWeight: 700, fontSize: '12px', cursor: bezig ? 'not-allowed' : 'pointer', opacity: bezig ? 0.6 : 1 }}>
-        {bezig ? 'Saving...' : 'Yes'}
-      </button>
-      <button type="button" onClick={onAnnuleer} disabled={bezig} style={{ ...linkStijl, color: '#6B7280' }}>Cancel</button>
-    </div>
-  )
 }
 
 // The four planned players of a match with their substitute, 'Assign substitute' and 'Remove' links,
@@ -104,7 +91,7 @@ export default function InvallerBeheer({ match, magToewijzen, magVerwijderen, on
             </div>
             {magVerwijderen && invaller && verwijderVraag === id && (
               <Bevestiging vraag="Remove this substitute?" bezig={bezig}
-                onJa={() => verwijder(id)} onAnnuleer={() => setVerwijderVraag(null)} />
+                onBevestig={() => verwijder(id)} onAnnuleer={() => setVerwijderVraag(null)} />
             )}
             {paneelVoor === id && !invaller && (
               <InvallerPaneel
@@ -211,7 +198,7 @@ function InvallerPaneel({ match, spelerId, onSluit, onOpgeslagen }: {
       ) : (
         <>
           {sectie('Waiting list', kandidaten.filter(k => k.bron === 'wachtlijst'))}
-          {sectie('Club players', kandidaten.filter(k => k.bron === 'club'))}
+          {sectie('Organisation players', kandidaten.filter(k => k.bron === 'club'))}
         </>
       )}
       {bevestigingNodig && (
@@ -222,7 +209,7 @@ function InvallerPaneel({ match, spelerId, onSluit, onOpgeslagen }: {
       )}
       {melding && <p role="status" style={{ color: '#DC2626', fontSize: '13px', fontWeight: 600, margin: 0 }}>{melding}</p>}
       {vraagOpen ? (
-        <Bevestiging vraag={wisVraag} bezig={bezig} onJa={() => { void verstuur() }} onAnnuleer={() => setVraagOpen(false)} />
+        <Bevestiging vraag={wisVraag} bezig={bezig} onBevestig={() => { void verstuur() }} onAnnuleer={() => setVraagOpen(false)} />
       ) : (
       <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
         <button type="submit" disabled={bezig || !keuze} style={{ background: '#1F5C99', color: '#ffffff', padding: '6px 16px', borderRadius: '6px', border: 'none', fontWeight: 700, fontSize: '12px', cursor: bezig || !keuze ? 'not-allowed' : 'pointer', opacity: bezig || !keuze ? 0.6 : 1 }}>

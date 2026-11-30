@@ -8,7 +8,10 @@ import type { Wedstrijd, Speler, Deelname } from '@/types/database'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 import WedstrijdInstellingenVelden from '@/components/WedstrijdInstellingenVelden'
-import { aantalRondesVan, leesForfaitGames, legeInstellingen, naarPayload, waardenUitWedstrijd, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
+import Bevestiging from '@/components/Bevestiging'
+import { CompetitieNaam } from '@/components/TestBadge'
+import { competitieStatusLabel } from '@/lib/labels'
+import { aantalRondesVan, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
   spelers: { voornaam: string; achternaam: string; geslacht: string; status: string } | null
@@ -28,21 +31,34 @@ export default function WedstrijdBeheerPage() {
   const [opslaan, setOpslaan] = useState(false)
   const [bericht, setBericht] = useState('')
   const [fout, setFout] = useState('')
+  // Any result or outcome other than planned: the schedule can then no longer be regenerated.
+  const [heeftUitslagen, setHeeftUitslagen] = useState(false)
+  // Open inline confirmation: start the competition or regenerate the schedule.
+  const [vraag, setVraag] = useState<'start' | 'regenereer' | null>(null)
   const params = useParams()
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
   const id = params.id as string
 
   useEffect(() => { laadData() }, [])
 
   async function laadData() {
-    const [{ data: w }, { data: s }, { data: d }, { count: rondesAantal }] = await Promise.all([
+    const [{ data: w }, { data: d }, { count: rondesAantal }, { data: groepen }] = await Promise.all([
       supabase.from('wedstrijden').select('*').eq('id', id).single(),
-      supabase.from('spelers').select('*').eq('status', 'Actief').order('achternaam'),
       supabase.from('deelnames').select('*, spelers(voornaam, achternaam, geslacht, status)').eq('wedstrijd_id', id),
       supabase.from('rondes').select('id', { count: 'exact', head: true }).eq('wedstrijd_id', id),
+      supabase.from('groepen').select('status, rondes!inner(wedstrijd_id), sets(games_team1, games_team2)').eq('rondes.wedstrijd_id', id),
     ])
+    // Player picker: only active (not blocked) players of the competition's own organisation.
+    const { data: s } = w
+      ? await supabase.from('spelers').select('*').eq('club_id', w.club_id).eq('status', 'Actief').order('achternaam')
+      : { data: [] }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    setHeeftUitslagen(((groepen ?? []) as any[]).some(g =>
+      (g.status && g.status !== 'gepland')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      || (g.sets ?? []).some((set: any) => set.games_team1 !== null || set.games_team2 !== null)))
     setBestaandeRondes(rondesAantal ?? 0)
     setWedstrijd(w)
     if (w) { setInstellingen(waardenUitWedstrijd(w)); setNaam(w.naam ?? '') }
@@ -92,13 +108,11 @@ export default function WedstrijdBeheerPage() {
     // Same rule as when creating: the name is required (no length limit there either).
     if (!naam.trim()) { setFout('Enter a competition name.'); return }
 
-    // After the start only the name and the forfeit settings can change: forfeit games (default for new
-    // forfeits) and showing F publicly.
+    // After the start only the name and showing F publicly can change; the duration, total and forfeit
+    // games are read-only and not written.
     if (!isConcept) {
-      const forfait = leesForfaitGames(instellingen.forfaitGames)
-      if ('fout' in forfait) { setFout(forfait.fout); return }
       setOpslaan(true)
-      const { error } = await supabase.from('wedstrijden').update({ naam, forfait_games: forfait.forfait_games, toon_forfaits_publiek: instellingen.toonForfaitsPubliek }).eq('id', id)
+      const { error } = await supabase.from('wedstrijden').update({ naam, toon_forfaits_publiek: instellingen.toonForfaitsPubliek }).eq('id', id)
       if (error) setFout(`Error: ${error.message}`)
       else { setBericht('✓ Settings saved.'); await laadData() }
       setOpslaan(false)
@@ -118,33 +132,15 @@ export default function WedstrijdBeheerPage() {
     setOpslaan(false)
   }
 
-  async function roepGenereerAan(bevestigWissen: boolean): Promise<GenereerAntwoord> {
+  // Calls the route. The route refuses (409) when any result or outcome exists. Returns the data on success.
+  async function genereer(): Promise<GenereerAntwoord['data'] | null> {
     const response = await fetch('/api/schema/genereer', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(bevestigWissen ? { wedstrijd_id: id, bevestig_wissen: true } : { wedstrijd_id: id }),
+      body: JSON.stringify({ wedstrijd_id: id }),
     })
-    return { status: response.status, data: await response.json().catch(() => ({})) }
-  }
-
-  // Calls the route, with the confirmation flow when results already exist. Returns the data on success.
-  async function genereer(): Promise<GenereerAntwoord['data'] | null> {
-    let { status, data } = await roepGenereerAan(false)
-    if (status === 409) {
-      const akkoord = window.confirm(
-        'Results have already been entered for this competition.\n\n' +
-        'Generating a new schedule will permanently DELETE ALL entered results and the current rounds. This cannot be undone.\n\n' +
-        'Do you want to continue?'
-      )
-      if (!akkoord) {
-        setFout('Schedule not regenerated. Existing results were kept.')
-        return null
-      }
-      ;({ status, data } = await roepGenereerAan(true))
-    }
-
-    if (status === 422) { setFout(data.fout || 'A schedule for this number of players is not available.'); return null }
-    if (data.fout) { setFout(`Error: ${data.fout}`); return null }
-    if (status >= 400) { setFout('Error: Could not generate the schedule.'); return null }
+    const data: GenereerAntwoord['data'] = await response.json().catch(() => ({}))
+    if (data.fout) { setFout(data.fout); return null }
+    if (!response.ok) { setFout('Could not generate the schedule.'); return null }
     return data
   }
 
@@ -153,9 +149,7 @@ export default function WedstrijdBeheerPage() {
 
   async function startCompetitie() {
     if (isDemo || !kanStarten) return
-    const akkoord = window.confirm('Start the competition? Participants can no longer be added or removed, and the schedule is generated.')
-    if (!akkoord) return
-
+    setVraag(null)
     setOpslaan(true); setFout(''); setBericht('')
     const data = await genereer()
     if (!data) { setOpslaan(false); return }
@@ -172,7 +166,8 @@ export default function WedstrijdBeheerPage() {
   }
 
   async function regenereerSchema() {
-    if (isDemo) return
+    if (isDemo || heeftUitslagen) return
+    setVraag(null)
     setOpslaan(true); setFout(''); setBericht('')
     const data = await genereer()
     if (data) {
@@ -198,26 +193,21 @@ export default function WedstrijdBeheerPage() {
 
       <TenantNav back={{ href: '/beheer/wedstrijden', label: 'Competitions' }} />
 
-      {isDemo && (
-        <div style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
-          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only</span>
-        </div>
-      )}
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div>
-            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
-            <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: '0 0 8px 0' }}>{wedstrijd.naam}</h1>
+            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
+            <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: '0 0 8px 0' }}><CompetitieNaam naam={wedstrijd.naam} /></h1>
             <span style={{ background: wedstrijd.status === 'Actief' ? '#DCFCE7' : '#FEF9C3', color: wedstrijd.status === 'Actief' ? '#166534' : '#854D0E', padding: '3px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>
-              {wedstrijd.status === 'Actief' ? 'Active' : wedstrijd.status === 'Afgesloten' ? 'Closed' : 'Draft'}
+              {competitieStatusLabel(wedstrijd.status)}
             </span>
           </div>
           {!isDemo && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
               {isConcept && (
                 <>
-                  <button onClick={startCompetitie} disabled={opslaan || !kanStarten} style={{ background: kanStarten ? '#16A34A' : '#6B7280', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '14px', cursor: kanStarten && !opslaan ? 'pointer' : 'not-allowed', opacity: kanStarten ? 1 : 0.7 }}>
+                  <button onClick={() => { setVraag('start'); setFout(''); setBericht('') }} disabled={opslaan || !kanStarten || vraag !== null} style={{ background: kanStarten ? '#16A34A' : '#6B7280', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '14px', cursor: kanStarten && !opslaan ? 'pointer' : 'not-allowed', opacity: kanStarten ? 1 : 0.7 }}>
                     {opslaan ? 'Working...' : '▶ Start competition'}
                   </button>
                   {!kanStarten && (
@@ -228,10 +218,42 @@ export default function WedstrijdBeheerPage() {
                 </>
               )}
               {wedstrijd.status === 'Actief' && (
-                <button onClick={regenereerSchema} disabled={opslaan} style={{ background: 'transparent', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}>
-                  {opslaan ? 'Working...' : '↻ Regenerate schedule'}
-                </button>
+                <>
+                  <button onClick={() => { setVraag('regenereer'); setFout(''); setBericht('') }} disabled={opslaan || heeftUitslagen || vraag !== null} style={{ background: 'transparent', color: '#ffffff', padding: '10px 20px', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.4)', fontWeight: 600, fontSize: '14px', cursor: heeftUitslagen ? 'not-allowed' : 'pointer', opacity: heeftUitslagen ? 0.6 : 1 }}>
+                    {opslaan ? 'Working...' : '↻ Regenerate schedule'}
+                  </button>
+                  {heeftUitslagen && (
+                    <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: '12px' }}>
+                      Results have been entered, so the schedule can no longer be regenerated.
+                    </span>
+                  )}
+                </>
               )}
+            </div>
+          )}
+          {vraag === 'start' && (
+            <div style={{ flex: '1 1 100%' }}>
+              <Bevestiging
+                vraag="Start this competition?"
+                competitie={wedstrijd.naam}
+                details={`${bevestigdeActieven.length} participants. A schedule of ${aantalRondesVan(wedstrijd, bestaandeRondes)} rounds is generated, and participants can no longer be added or removed.`}
+                bezig={opslaan}
+                onBevestig={startCompetitie}
+                onAnnuleer={() => setVraag(null)}
+              />
+            </div>
+          )}
+          {vraag === 'regenereer' && (
+            <div style={{ flex: '1 1 100%' }}>
+              <Bevestiging
+                vraag="Regenerate the schedule?"
+                competitie={wedstrijd.naam}
+                details={`All ${bestaandeRondes} rounds and their matches are deleted and a new schedule is made. No results have been entered yet.`}
+                bezig={opslaan}
+                gevaarlijk
+                onBevestig={regenereerSchema}
+                onAnnuleer={() => setVraag(null)}
+              />
             </div>
           )}
         </div>
@@ -245,6 +267,7 @@ export default function WedstrijdBeheerPage() {
             { label: 'Format', value: 'Mixed rotating' },
             { label: 'Rounds', value: rondesTekst },
             { label: 'Matches per round', value: String(maxDeelnemers / 4) },
+            { label: 'Match', value: wedstrijdSamenvatting(wedstrijd) },
             { label: 'Participants', value: `${bevestigdeActieven.length} / ${maxDeelnemers}` },
           ].map(item => (
             <div key={item.label} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '10px', padding: '16px' }}>
@@ -276,14 +299,14 @@ export default function WedstrijdBeheerPage() {
         <form onSubmit={slaInstellingenOp} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <h2 style={{ color: primaryColor, fontWeight: 800, fontSize: '15px', margin: 0 }}>Settings</h2>
-            {!isConcept && <span style={{ color: '#9CA3AF', fontSize: '12px' }}>Only the name and the forfait settings can be changed after the competition has started</span>}
+            {!isConcept && <span style={{ color: '#9CA3AF', fontSize: '12px' }}>Only the name and the public missed-rounds setting can be changed after the competition has started</span>}
           </div>
           <WedstrijdInstellingenVelden
             waarden={instellingen}
-            onChange={(veld, waarde) => { setInstellingen(prev => ({ ...prev, [veld]: waarde })); setBericht('') }}
+            onChange={(veld, waarde) => { setInstellingen(prev => pasVeldAan(prev, veld, waarde)); setBericht('') }}
             alleenLezen={!isConcept || isDemo}
             bestaandeRondes={bestaandeRondes}
-            forfaitAlleenLezen={isDemo}
+            publiekAlleenLezen={isDemo}
             naam={naam}
             onNaamChange={waarde => { setNaam(waarde); setBericht('') }}
             naamAlleenLezen={isDemo}

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useDemo } from '@/lib/useDemo'
 import type { Speler } from '@/types/database'
+import { spelerStatusLabel } from '@/lib/labels'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 
@@ -11,7 +12,7 @@ export default function SpelersPage() {
   const [spelers, setSpelers] = useState<Speler[]>([])
   const [laden, setLaden] = useState(true)
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
 
   useEffect(() => { laadSpelers() }, [])
@@ -63,16 +64,11 @@ export default function SpelersPage() {
 
       <TenantNav back={{ href: '/beheer', label: 'Dashboard' }} />
 
-      {isDemo && (
-        <div style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
-          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only</span>
-        </div>
-      )}
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div>
-            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
             <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Players</h1>
           </div>
           {!isDemo && (
@@ -121,7 +117,7 @@ export default function SpelersPage() {
                         color: speler.status === 'Actief' ? '#166534' : '#475569',
                         padding: '3px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 600,
                       }}>
-                        {speler.status === 'Actief' ? 'Active' : speler.status}
+                        {spelerStatusLabel(speler.status)}
                       </span>
                     </td>
                     <td style={{ padding: '14px 20px', textAlign: 'right' }}>

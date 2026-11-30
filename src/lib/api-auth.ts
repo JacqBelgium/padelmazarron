@@ -59,9 +59,9 @@ export async function requireWedstrijdAccess(wedstrijdId: string): Promise<Toega
   const toegang = await wedstrijdToegang(wedstrijdId)
   if (toegang.ok) return { ok: true }
   switch (toegang.reden) {
-    case 'niet_ingelogd': return weiger('Not logged in', 401)
-    case 'demo': return weiger('Not allowed in demo mode', 403)
-    case 'niet_gevonden': return weiger('Wedstrijd niet gevonden', 404)
-    default: return weiger('Not allowed', 403)
+    case 'niet_ingelogd': return weiger('Not logged in.', 401)
+    case 'demo': return weiger('Not allowed in demo mode.', 403)
+    case 'niet_gevonden': return weiger('Competition not found.', 404)
+    default: return weiger('Not allowed.', 403)
   }
 }

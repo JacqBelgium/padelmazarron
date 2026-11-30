@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const wedstrijd_id = searchParams.get('wedstrijd_id')
 
-  if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id vereist' }, { status: 400 })
+  if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id is required.' }, { status: 400 })
 
   const admin = createAdmin(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

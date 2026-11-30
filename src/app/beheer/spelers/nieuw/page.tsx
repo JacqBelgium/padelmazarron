@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
+import { useDemo } from '@/lib/useDemo'
 
 export default function NieuweSpelerPage() {
   const [voornaam, setVoornaam] = useState('')
@@ -16,10 +17,14 @@ export default function NieuweSpelerPage() {
   const [laden, setLaden] = useState(false)
   const router = useRouter()
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
+  // Demo users cannot create anything; also blocked while the demo flag is still loading.
+  const { isDemo, laden: demoLaden } = useDemo()
+  const alleenLezen = isDemo || demoLaden
 
   async function handleOpslaan(e: React.FormEvent) {
     e.preventDefault()
+    if (alleenLezen) return
     setLaden(true)
     setFout('')
 
@@ -33,7 +38,7 @@ export default function NieuweSpelerPage() {
       .single()
 
     if (!gebruiker?.club_id) {
-      setFout('Club not found. Contact the administrator.')
+      setFout('Organisation not found. Contact the Super Admin.')
       setLaden(false)
       return
     }
@@ -75,7 +80,7 @@ export default function NieuweSpelerPage() {
       {/* Header */}
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
           <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Add player</h1>
         </div>
       </div>
@@ -127,8 +132,8 @@ export default function NieuweSpelerPage() {
             <div style={{ display: 'flex', gap: '12px' }}>
               <button
                 type="submit"
-                disabled={laden}
-                style={{ background: secondaryColor, color: primaryColor, padding: '12px 28px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '15px', cursor: 'pointer' }}
+                disabled={laden || alleenLezen}
+                style={{ background: secondaryColor, color: primaryColor, padding: '12px 28px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '15px', cursor: alleenLezen ? 'not-allowed' : 'pointer', opacity: alleenLezen ? 0.6 : 1 }}
               >
                 {laden ? 'Saving...' : 'Save player'}
               </button>

@@ -20,7 +20,7 @@ interface NieuwPunt {
 export async function POST(request: NextRequest) {
   try {
     const { wedstrijd_id } = await request.json()
-    if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id vereist' }, { status: 400 })
+    if (!wedstrijd_id) return NextResponse.json({ fout: 'wedstrijd_id is required.' }, { status: 400 })
 
     const toegang = await requireWedstrijdAccess(wedstrijd_id)
     if (!toegang.ok) return toegang.response
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     if (setsError) {
       console.error('Sets query error:', foutCode(setsError))
-      return NextResponse.json({ fout: 'Fout bij ophalen sets' }, { status: 500 })
+      return NextResponse.json({ fout: 'Could not load the results.' }, { status: 500 })
     }
 
     // Zonder uitslagen worden de punten toch gewist, zodat gewiste uitslagen uit de stand verdwijnen.
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     const { error: wisFout } = await admin.from('punten').delete().eq('wedstrijd_id', wedstrijd_id)
     if (wisFout) {
       console.error('Delete punten error:', foutCode(wisFout))
-      return NextResponse.json({ fout: 'Fout bij wissen punten' }, { status: 500 })
+      return NextResponse.json({ fout: 'Could not clear the standings.' }, { status: 500 })
     }
 
     const nieuwePunten: NieuwPunt[] = []
@@ -172,7 +172,7 @@ export async function POST(request: NextRequest) {
       const { error: insertError } = await admin.from('punten').insert(nieuwePunten)
       if (insertError) {
         console.error('Insert punten error:', foutCode(insertError))
-        return NextResponse.json({ fout: 'Fout bij opslaan punten' }, { status: 500 })
+        return NextResponse.json({ fout: 'Could not save the standings.' }, { status: 500 })
       }
     }
 
@@ -184,6 +184,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('Punten berekening fout:', foutCode(error))
-    return NextResponse.json({ fout: 'Interne serverfout' }, { status: 500 })
+    return NextResponse.json({ fout: 'Something went wrong. Please try again.' }, { status: 500 })
   }
 }

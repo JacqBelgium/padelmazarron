@@ -6,7 +6,9 @@ import { useParams } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 import { useDemo } from '@/lib/useDemo'
-import { invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
+import Bevestiging from '@/components/Bevestiging'
+import { CompetitieNaam } from '@/components/TestBadge'
+import { heeftUitkomst, invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
 
 interface RondeInfo {
   id: string; ronde_nummer: number; status: string
@@ -20,6 +22,8 @@ export default function SchemaOverzichtPage() {
   const [laden, setLaden] = useState(true)
   const [alertBezig, setAlertBezig] = useState<string | null>(null)
   const [bericht, setBericht] = useState('')
+  // Round whose reminder confirmation is open.
+  const [herinneringVoor, setHerinneringVoor] = useState<string | null>(null)
   const [laadFout, setLaadFout] = useState('')
   const params = useParams()
   const supabase = createClient()
@@ -51,16 +55,31 @@ export default function SchemaOverzichtPage() {
     setLaden(false)
   }
 
+  // Same rule as the reminder route: matches without an outcome or complete score, and every player in
+  // them (deduplicated). Players without an email address are skipped by the route; their email is not loaded here.
+  function herinneringOntvangers(ronde: RondeInfo) {
+    const zonderUitslag = ronde.matches.filter(m => !heeftUitkomst(m))
+    const spelers = new Set(zonderUitslag.flatMap(m => m.spelers.map(sp => sp.id)))
+    return { matches: zonderUitslag.length, spelers: spelers.size }
+  }
+
+  // 'Send reminder' only for an Open round with at least one match without a result (the route checks the same).
+  function magHerinneren(ronde: RondeInfo) {
+    return !isDemo && ronde.status === 'Open' && herinneringOntvangers(ronde).matches > 0
+  }
+
   async function stuurAlert(rondeId: string, rondeNummer: number) {
+    if (isDemo) return
+    setHerinneringVoor(null)
     setAlertBezig(rondeId); setBericht('')
     const response = await fetch('/api/alerts/stuur', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ wedstrijd_id: wedstrijdId, ronde_id: rondeId }),
     })
     const data = await response.json()
-    if (data.succes) setBericht(`✓ Round ${rondeNummer}: ${data.emails_verzonden} reminders sent for ${data.groepen_zonder_uitslag} matches without a result.`)
+    if (data.succes) setBericht(`✓ Round ${rondeNummer}: ${data.emails_verzonden} reminders sent for ${data.groepen_zonder_uitslag} matches without results.`)
     else if (data.bericht) setBericht(`✓ Round ${rondeNummer}: ${data.bericht}`)
-    else setBericht(`⚠ Error: ${data.fout}`)
+    else setBericht(`⚠ ${data.fout ?? 'Something went wrong. Please try again.'}`)
     setAlertBezig(null)
   }
 
@@ -77,8 +96,8 @@ export default function SchemaOverzichtPage() {
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
-          <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Schedule — {wedstrijdNaam}</h1>
+          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}><CompetitieNaam naam={wedstrijdNaam} /></p>
+          <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Schedule</h1>
         </div>
       </div>
 
@@ -106,14 +125,31 @@ export default function SchemaOverzichtPage() {
                 <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: '12px' }}>{periode(ronde.start_datum, ronde.eind_datum)}</span>
                 <span style={{ background: 'rgba(255,255,255,0.12)', color: '#ffffff', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 600 }}>{rondeStatusLabel(ronde.status)}</span>
               </div>
-              <button
-                onClick={() => stuurAlert(ronde.id, ronde.ronde_nummer)}
-                disabled={alertBezig === ronde.id}
-                style={{ background: 'rgba(232,197,71,0.15)', border: '1px solid rgba(232,197,71,0.3)', color: secondaryColor, padding: '6px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                {alertBezig === ronde.id ? 'Sending...' : '📧 Send reminder'}
-              </button>
+              {magHerinneren(ronde) && (
+                <button
+                  onClick={() => { setHerinneringVoor(ronde.id); setBericht('') }}
+                  disabled={alertBezig === ronde.id || herinneringVoor === ronde.id}
+                  style={{ background: 'rgba(232,197,71,0.15)', border: '1px solid rgba(232,197,71,0.3)', color: secondaryColor, padding: '6px 14px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  {alertBezig === ronde.id ? 'Sending...' : '📧 Send reminder'}
+                </button>
+              )}
             </div>
+            {magHerinneren(ronde) && herinneringVoor === ronde.id && (() => {
+              const o = herinneringOntvangers(ronde)
+              return (
+                <div style={{ padding: '0 20px' }}>
+                  <Bevestiging
+                    vraag={`Send a reminder for Round ${ronde.ronde_nummer}?`}
+                    competitie={wedstrijdNaam}
+                    details={`An email goes to up to ${o.spelers} players in ${o.matches} ${o.matches === 1 ? 'match' : 'matches'} without results. Players without an email address are skipped. Emails cannot be taken back.`}
+                    bezig={alertBezig === ronde.id}
+                    onBevestig={() => stuurAlert(ronde.id, ronde.ronde_nummer)}
+                    onAnnuleer={() => setHerinneringVoor(null)}
+                  />
+                </div>
+              )
+            })()}
             <div>
               {ronde.matches.map((match, i) => (
                 <div key={match.id} style={{ display: 'grid', gridTemplateColumns: '90px 1fr auto', gap: '12px', padding: '12px 20px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', alignItems: 'center' }}>

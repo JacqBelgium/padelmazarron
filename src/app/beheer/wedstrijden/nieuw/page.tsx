@@ -5,8 +5,9 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
+import { useDemo } from '@/lib/useDemo'
 import WedstrijdInstellingenVelden from '@/components/WedstrijdInstellingenVelden'
-import { legeInstellingen, naarPayload, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
+import { legeInstellingen, naarPayload, pasVeldAan, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 export default function NieuweWedstrijdPage() {
   const [naam, setNaam] = useState('')
@@ -16,10 +17,14 @@ export default function NieuweWedstrijdPage() {
   const [laden, setLaden] = useState(false)
   const router = useRouter()
   const supabase = createClient()
-  const { primaryColor, secondaryColor } = useTenantContext()
+  const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
+  // Demo users cannot create anything; also blocked while the demo flag is still loading.
+  const { isDemo, laden: demoLaden } = useDemo()
+  const alleenLezen = isDemo || demoLaden
 
   async function handleOpslaan(e: React.FormEvent) {
     e.preventDefault()
+    if (alleenLezen) return
     setFout('')
     const resultaat = naarPayload(instellingen)
     if ('fout' in resultaat) { setFout(resultaat.fout); return }
@@ -32,7 +37,7 @@ export default function NieuweWedstrijdPage() {
       .from('gebruikers').select('club_id').eq('auth_id', user.id).single()
 
     if (!gebruiker?.club_id) {
-      setFout('Club not found.')
+      setFout('Organisation not found.')
       setLaden(false)
       return
     }
@@ -65,7 +70,7 @@ export default function NieuweWedstrijdPage() {
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>{organisatieNaam}</p>
           <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>New competition</h1>
         </div>
       </div>
@@ -87,7 +92,7 @@ export default function NieuweWedstrijdPage() {
             <div style={{ marginBottom: '28px' }}>
               <WedstrijdInstellingenVelden
                 waarden={instellingen}
-                onChange={(veld, waarde) => setInstellingen(prev => ({ ...prev, [veld]: waarde }))}
+                onChange={(veld, waarde) => setInstellingen(prev => pasVeldAan(prev, veld, waarde))}
                 primaryColor={primaryColor}
               />
             </div>
@@ -99,7 +104,7 @@ export default function NieuweWedstrijdPage() {
             )}
 
             <div style={{ display: 'flex', gap: '12px' }}>
-              <button type="submit" disabled={laden} style={{ background: secondaryColor, color: primaryColor, padding: '12px 28px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '15px', cursor: 'pointer' }}>
+              <button type="submit" disabled={laden || alleenLezen} style={{ background: secondaryColor, color: primaryColor, padding: '12px 28px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '15px', cursor: alleenLezen ? 'not-allowed' : 'pointer', opacity: alleenLezen ? 0.6 : 1 }}>
                 {laden ? 'Creating...' : 'Create competition'}
               </button>
               <a href="/beheer/wedstrijden" style={{ padding: '12px 20px', borderRadius: '8px', textDecoration: 'none', fontSize: '15px', color: '#6B7280', background: '#F3F4F6' }}>

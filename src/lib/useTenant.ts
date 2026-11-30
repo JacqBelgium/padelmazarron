@@ -8,6 +8,13 @@ export interface Tenant {
   naam: string
 }
 
+// The logged-in account, shown in the header. null when nobody is logged in.
+export interface Account {
+  email: string | null
+  rol: string | null
+  isDemo: boolean
+}
+
 export const DEFAULT_TENANT: Tenant = {
   primaryColor: '#0A1628',
   secondaryColor: '#E8C547',
@@ -18,6 +25,7 @@ export const DEFAULT_TENANT: Tenant = {
 export function useTenant() {
   const [tenant, setTenant] = useState<Tenant>(DEFAULT_TENANT)
   const [laden, setLaden] = useState(true)
+  const [account, setAccount] = useState<Account | null>(null)
 
   useEffect(() => {
     const supabase = createClient()
@@ -29,10 +37,11 @@ export function useTenant() {
 
         const { data: gebruiker } = await supabase
           .from('gebruikers')
-          .select('club_id')
+          .select('club_id, rol, is_demo')
           .eq('auth_id', user.id)
           .single()
 
+        setAccount({ email: user.email ?? null, rol: gebruiker?.rol ?? null, isDemo: gebruiker?.is_demo === true })
         if (!gebruiker?.club_id) return
 
         const { data: config, error: configError } = await supabase
@@ -80,5 +89,5 @@ export function useTenant() {
     void laadTenant()
   }, [])
 
-  return { ...tenant, laden, updateTenant: setTenant }
+  return { ...tenant, laden, account, updateTenant: setTenant }
 }

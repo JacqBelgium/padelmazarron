@@ -14,15 +14,15 @@
     padding: 10px 16px !important;
   }
 
-  nav:not(.beheer-mobile-menu__links) > :not(a[aria-label="RacketComp home"]) {
+  nav:not(.beheer-mobile-menu__links) > :not(a[href="https://racketcomp.eu"]) {
     display: none !important;
   }
 
-  nav:not(.beheer-mobile-menu__links) > a[aria-label="RacketComp home"] {
+  nav:not(.beheer-mobile-menu__links) > a[href="https://racketcomp.eu"] {
     font-size: 16px !important;
   }
 
-  nav:not(.beheer-mobile-menu__links) > a[aria-label="RacketComp home"] svg {
+  nav:not(.beheer-mobile-menu__links) > a[href="https://racketcomp.eu"] svg {
     width: 34px;
     height: 34px;
   }

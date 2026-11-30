@@ -9,6 +9,8 @@ import { useTenantContext } from '@/lib/TenantContext'
 import { formatDatum, heeftUitkomst, isUitkomst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstLabel, type MatchInfo, type Uitkomst } from '@/lib/ronde-weergave'
 import { STANDAARD_FORFAIT_GAMES } from '@/lib/wedstrijd-instellingen'
 import InvallerBeheer from '@/components/InvallerBeheer'
+import Bevestiging from '@/components/Bevestiging'
+import { CompetitieNaam } from '@/components/TestBadge'
 
 interface RondeInfo { id: string; wedstrijd_id: string; ronde_nummer: number; status: string; start_datum: string | null; eind_datum: string | null }
 interface VolgendeRonde { id: string; status: string; heeftUitslagen: boolean }
@@ -32,6 +34,8 @@ export default function RondeUitslagPage() {
   const [matches, setMatches] = useState<MatchInfo[]>([])
   const [ingevoerdDoor, setIngevoerdDoor] = useState<string | null>(null)
   const [forfaitGames, setForfaitGames] = useState(STANDAARD_FORFAIT_GAMES)
+  // Total games per match; null for a legacy competition (no total, scores are free).
+  const [totaalGames, setTotaalGames] = useState<number | null>(null)
   const [laden, setLaden] = useState(true)
   const [laadFout, setLaadFout] = useState('')
   const [opslaan, setOpslaan] = useState<string | null>(null)
@@ -39,6 +43,9 @@ export default function RondeUitslagPage() {
   const [volgende, setVolgende] = useState<VolgendeRonde | null>(null)
   const [rondeBezig, setRondeBezig] = useState(false)
   const [rondeMelding, setRondeMelding] = useState<{ ok: boolean; tekst: string } | null>(null)
+  const [wedstrijdNaam, setWedstrijdNaam] = useState('')
+  // Open 'Close round' confirmation with the number of matches without results (counted when it opens).
+  const [sluitVraag, setSluitVraag] = useState<{ zonderUitslag: number } | null>(null)
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor } = useTenantContext()
@@ -50,7 +57,7 @@ export default function RondeUitslagPage() {
   async function laadData() {
     const { data: rondeData, error } = await supabase
       .from('rondes')
-      .select('id, wedstrijd_id, ronde_nummer, status, start_datum, eind_datum, wedstrijden(forfait_games)')
+      .select('id, wedstrijd_id, ronde_nummer, status, start_datum, eind_datum, wedstrijden(naam, forfait_games, games_per_wedstrijd)')
       .eq('id', rondeId)
       .single()
     if (error || !rondeData) { setLaadFout('Could not load this round.'); setLaden(false); return }
@@ -58,6 +65,8 @@ export default function RondeUitslagPage() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const wedstrijd: any = Array.isArray(rondeData.wedstrijden) ? rondeData.wedstrijden[0] : rondeData.wedstrijden
     setForfaitGames(wedstrijd?.forfait_games ?? STANDAARD_FORFAIT_GAMES)
+    setWedstrijdNaam(wedstrijd?.naam ?? '')
+    setTotaalGames(typeof wedstrijd?.games_per_wedstrijd === 'number' ? wedstrijd.games_per_wedstrijd : null)
     setRonde(rondeData)
     const { matches: geladen, fout } = await laadMatches(supabase, [rondeId])
     if (fout) setLaadFout('Could not load the matches.')
@@ -115,13 +124,22 @@ export default function RondeUitslagPage() {
     return null
   }
 
+  // Step 1: count the matches without results now, then show the inline confirmation.
+  async function vraagSluitRonde() {
+    if (isDemo || !ronde || (ronde.status !== 'Open' && ronde.status !== 'Volledig')) return
+    setRondeMelding(null)
+    const { matches: actueel, fout } = await laadMatches(supabase, [rondeId])
+    if (fout) { setRondeMelding({ ok: false, tekst: 'Could not load the matches.' }); return }
+    setSluitVraag({ zonderUitslag: actueel.filter(m => m.uitslag && !heeftUitkomst(m)).length })
+  }
+
+  // Step 2 (after Confirm): the matches are counted again, so a result entered in between is kept.
   async function sluitRonde() {
+    setSluitVraag(null)
     if (isDemo || !ronde || (ronde.status !== 'Open' && ronde.status !== 'Volledig')) return
     const { matches: actueel, fout } = await laadMatches(supabase, [rondeId])
     if (fout) { setRondeMelding({ ok: false, tekst: 'Could not load the matches.' }); return }
     const zonderUitslag = actueel.filter(m => m.uitslag && !heeftUitkomst(m))
-    const akkoord = window.confirm(`${zonderUitslag.length} matches without a result will be closed as both teams absent, with 0 points for all four players. Close the round?`)
-    if (!akkoord) return
 
     setRondeBezig(true); setRondeMelding(null)
     const nu = new Date().toISOString()
@@ -267,15 +285,10 @@ export default function RondeUitslagPage() {
 
       <TenantNav back={{ href: `/beheer/wedstrijden/${params.id}/schema`, label: 'Schedule' }} />
 
-      {isDemo && (
-        <div style={{ background: '#FEF9C3', borderBottom: '1px solid #FDE68A', padding: '10px 32px', textAlign: 'center' }}>
-          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>🔍 Demo mode — read only. Entering results is not available in demo.</span>
-        </div>
-      )}
 
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto' }}>
-          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Admin</p>
+          <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}><CompetitieNaam naam={wedstrijdNaam} /></p>
           <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: '0 0 8px 0' }}>
             Round {ronde?.ronde_nummer ?? ''} — {bewerkbaar ? 'Enter results' : 'View results'}
           </h1>
@@ -284,7 +297,7 @@ export default function RondeUitslagPage() {
               <span style={{ color: 'rgba(255,255,255,0.75)', fontSize: '14px' }}>{periode(ronde.start_datum, ronde.eind_datum)}</span>
               <span style={{ background: 'rgba(255,255,255,0.12)', color: '#ffffff', padding: '3px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>{rondeStatusLabel(ronde.status)}</span>
               {!isDemo && invoerOpen && (
-                <button type="button" onClick={sluitRonde} disabled={rondeBezig} style={{ ...knopStijl, cursor: 'pointer' }}>
+                <button type="button" onClick={vraagSluitRonde} disabled={rondeBezig || sluitVraag !== null} style={{ ...knopStijl, cursor: 'pointer' }}>
                   {rondeBezig ? 'Closing...' : 'Close round'}
                 </button>
               )}
@@ -294,6 +307,19 @@ export default function RondeUitslagPage() {
                 </button>
               )}
             </div>
+          )}
+          {ronde && sluitVraag && (
+            <Bevestiging
+              vraag={`Close Round ${ronde.ronde_nummer}?`}
+              competitie={wedstrijdNaam}
+              details={sluitVraag.zonderUitslag === 0
+                ? 'All matches have results. The round is closed and the next round opens.'
+                : `${sluitVraag.zonderUitslag} ${sluitVraag.zonderUitslag === 1 ? 'match' : 'matches'} without results will be closed as both teams absent, with 0 points for all four players. The next round opens.`}
+              bezig={rondeBezig}
+              gevaarlijk={sluitVraag.zonderUitslag > 0}
+              onBevestig={sluitRonde}
+              onAnnuleer={() => setSluitVraag(null)}
+            />
           )}
         </div>
       </div>
@@ -330,6 +356,7 @@ export default function RondeUitslagPage() {
             key={`${match.id}:${match.status ?? ''}:${match.afwezig_speler_id ?? ''}:${match.uitslag?.games_team1 ?? ''}:${match.uitslag?.games_team2 ?? ''}:${match.invallers.map(i => i.speler_id).join(',')}`}
             match={match}
             forfaitGames={forfaitGames}
+            totaalGames={totaalGames}
             bewerkbaar={bewerkbaar}
             uitgeschakeld={ronde?.status === 'Gepland'}
             opslaan={opslaan === match.id}
@@ -361,9 +388,10 @@ function opgeslagenForfait(match: MatchInfo, standaard: number) {
   return standaard
 }
 
-function MatchFormulier({ match, forfaitGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd }: {
+function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd }: {
   match: MatchInfo
   forfaitGames: number
+  totaalGames: number | null
   bewerkbaar: boolean
   uitgeschakeld: boolean
   opslaan: boolean
@@ -376,6 +404,9 @@ function MatchFormulier({ match, forfaitGames, bewerkbaar, uitgeschakeld, opslaa
   const [uitkomst, setUitkomst] = useState<Uitkomst>(opgeslagenUitkomst)
   const [g1, setG1] = useState(gespeeld ? match.uitslag?.games_team1?.toString() ?? '' : '')
   const [g2, setG2] = useState(gespeeld ? match.uitslag?.games_team2?.toString() ?? '' : '')
+  // The score field that was filled in automatically (total minus the other score), or null.
+  // A field the user typed in is never overwritten.
+  const [autoVeld, setAutoVeld] = useState<'g1' | 'g2' | null>(null)
   const [forfait, setForfait] = useState(String(opgeslagenForfait(match, forfaitGames)))
   const [afwezige, setAfwezige] = useState(match.afwezig_speler_id ?? '')
   const { primaryColor, secondaryColor } = useTenantContext()
@@ -404,6 +435,26 @@ function MatchFormulier({ match, forfaitGames, bewerkbaar, uitgeschakeld, opslaa
     { id: u.team1_speler1_id, team: 1 }, { id: u.team1_speler2_id, team: 1 },
     { id: u.team2_speler1_id, team: 2 }, { id: u.team2_speler2_id, team: 2 },
   ] : []
+
+  // With a total: a whole number from 0 to the total in one score fills the other score with the rest,
+  // when the other field is empty or was filled in automatically before.
+  function wijzigScore(veld: 'g1' | 'g2', waarde: string) {
+    const ander = veld === 'g1' ? 'g2' : 'g1'
+    const zetAnder = ander === 'g1' ? setG1 : setG2
+    const anderWaarde = ander === 'g1' ? g1 : g2
+    ;(veld === 'g1' ? setG1 : setG2)(waarde)
+    let auto = autoVeld === veld ? null : autoVeld // the user typed in this field now
+    const getal = leesGames(waarde)
+    if (totaalGames !== null && getal !== null && !Number.isNaN(getal) && getal <= totaalGames
+      && (anderWaarde.trim() === '' || autoVeld === ander)) {
+      zetAnder(String(totaalGames - getal))
+      auto = ander
+    }
+    setAutoVeld(auto)
+  }
+  const s1 = leesGames(g1)
+  const s2 = leesGames(g2)
+  const somKlopt = totaalGames === null || s1 === null || s2 === null || Number.isNaN(s1) || Number.isNaN(s2) || s1 + s2 === totaalGames
 
   const forfaitVeld = (
     <div style={rij}>
@@ -439,13 +490,19 @@ function MatchFormulier({ match, forfaitGames, bewerkbaar, uitgeschakeld, opslaa
             {uitkomst === 'gespeeld' && (
               <div style={rij}>
                 <label style={tekstStijl} htmlFor={`g1-${match.id}`}>Games team 1</label>
-                <input id={`g1-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g1} onChange={e => setG1(e.target.value)}
+                <input id={`g1-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g1} onChange={e => wijzigScore('g1', e.target.value)}
                   readOnly={!bewerkbaar} disabled={uitgeschakeld} style={inputStyle} />
                 <span style={{ color: '#9CA3AF', fontWeight: 700 }}>-</span>
-                <input id={`g2-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g2} onChange={e => setG2(e.target.value)}
+                <input id={`g2-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g2} onChange={e => wijzigScore('g2', e.target.value)}
                   readOnly={!bewerkbaar} disabled={uitgeschakeld} style={inputStyle} />
                 <label style={tekstStijl} htmlFor={`g2-${match.id}`}>Games team 2</label>
               </div>
+            )}
+            {uitkomst === 'gespeeld' && !somKlopt && (
+              // Only a note: saving is never blocked by it.
+              <p role="status" style={{ margin: 0, padding: '8px 12px', background: '#FEF9C3', border: '1px solid #FDE68A', borderRadius: '6px', color: '#854D0E', fontSize: '13px' }}>
+                The scores add up to {(s1 ?? 0) + (s2 ?? 0)}, not {totaalGames}. You can still save.
+              </p>
             )}
 
             {(uitkomst === 'forfait_team1' || uitkomst === 'forfait_team2') && forfaitVeld}

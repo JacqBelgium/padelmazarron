@@ -71,7 +71,7 @@ function hasValidOnboardSecret(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!hasValidOnboardSecret(request)) {
-    return NextResponse.json({ fout: 'Not authorized' }, { status: 401 })
+    return NextResponse.json({ fout: 'Not authorized.' }, { status: 401 })
   }
 
   try {
@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
         `clubs/onboard validation failed: missing field ${missingFields({ naam, clubnaam, email, sport })}`
       )
       return NextResponse.json(
-        { fout: 'naam, clubnaam, email en sport zijn verplicht' },
+        { fout: 'Name, organisation name, email and sport are required.' },
         { status: 400 }
       )
     }
@@ -106,14 +106,14 @@ export async function POST(request: NextRequest) {
         })}`
       )
       return NextResponse.json(
-        { fout: 'naam, email, sport en contactpersoon zijn verplicht' },
+        { fout: 'Name, email, sport and contact person are required.' },
         { status: 400 }
       )
     }
 
     if (!isValidEmail(trimmedEmail)) {
       console.error('clubs/onboard validation failed: invalid email')
-      return NextResponse.json({ fout: 'Ongeldig e-mailadres' }, { status: 400 })
+      return NextResponse.json({ fout: 'Invalid email address.' }, { status: 400 })
     }
 
     const temporaryPassword = generateTemporaryPassword()
@@ -197,21 +197,21 @@ export async function POST(request: NextRequest) {
       const emailResponse = await resend.emails.send({
         from: 'noreply@pickmynumbers.eu',
         to: trimmedEmail,
-        subject: 'Welkom bij RacketComp',
+        subject: 'Welcome to RacketComp',
         html: `
-          <h2>Welkom bij RacketComp</h2>
-          <p>Beste ${escapeHtml(trimmedContactpersoon)},</p>
-          <p>Je organisatie <strong>${escapeHtml(trimmedClubNaam)}</strong> is succesvol aangemaakt.</p>
-          <p>Je kunt inloggen via: <a href="https://comp.racketcomp.eu/login">https://comp.racketcomp.eu/login</a></p>
-          <p><strong>Voorlopig wachtwoord:</strong> ${temporaryPassword}</p>
-          <p>Wij raden je aan dit wachtwoord direct te wijzigen nadat je bent ingelogd.</p>
-          <p>Vriendelijke groeten,<br />Het RacketComp team</p>
+          <h2>Welcome to RacketComp</h2>
+          <p>Dear ${escapeHtml(trimmedContactpersoon)},</p>
+          <p>Your organisation <strong>${escapeHtml(trimmedClubNaam)}</strong> has been created, and you are its Admin.</p>
+          <p>You can log in at: <a href="https://comp.racketcomp.eu/login">https://comp.racketcomp.eu/login</a></p>
+          <p><strong>Temporary password:</strong> ${temporaryPassword}</p>
+          <p>We recommend that you change this password straight after you log in.</p>
+          <p>Kind regards,<br />The RacketComp team</p>
         `,
       })
 
       if (emailResponse.error) {
         console.error('clubs/onboard Resend error sending welcome mail', foutCode(emailResponse.error))
-        throw new Error(emailResponse.error.message || 'E-mail kon niet worden verzonden')
+        throw new Error(emailResponse.error.message || 'The email could not be sent.')
       }
 
       return NextResponse.json({
@@ -238,10 +238,10 @@ export async function POST(request: NextRequest) {
 
       console.error('Onboarding fout:', foutCode(error))
 
-      return NextResponse.json({ fout: 'Aanmaken van club en gebruiker is mislukt' }, { status: 500 })
+      return NextResponse.json({ fout: 'Could not create the organisation and its admin.' }, { status: 500 })
     }
   } catch (error) {
     console.error('Onboarding request fout:', foutCode(error))
-    return NextResponse.json({ fout: 'Interne serverfout' }, { status: 500 })
+    return NextResponse.json({ fout: 'Something went wrong. Please try again.' }, { status: 500 })
   }
 }
