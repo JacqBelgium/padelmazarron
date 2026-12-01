@@ -49,7 +49,7 @@ function KleurVeld({ id, label, waarde, onChange }: { id: string; label: string;
           style={{ ...fieldStyle, fontFamily: 'monospace', borderColor: geldig ? '#D1D5DB' : '#FCA5A5' }}
         />
       </div>
-      {!geldig && <p style={{ color: '#B91C1C', fontSize: '12px', margin: '6px 0 0' }}>Use a hex colour like #0A1628</p>}
+      {!geldig && <p style={{ color: '#B91C1C', fontSize: '12px', margin: '6px 0 0' }}>Use a hex color like #0A1628</p>}
     </div>
   )
 }
@@ -167,7 +167,7 @@ export default function InstellingenPage() {
       return
     }
     if (!HEX_KLEUR.test(primair) || !HEX_KLEUR.test(secundair)) {
-      setFout('Colours must be hex values like #0A1628.')
+      setFout('Colors must be hex values like #0A1628.')
       return
     }
 
@@ -267,8 +267,8 @@ export default function InstellingenPage() {
               />
             </div>
 
-            <KleurVeld id="primary-color" label="Primary colour" waarde={primair} onChange={setPrimair} />
-            <KleurVeld id="secondary-color" label="Secondary colour" waarde={secundair} onChange={setSecundair} />
+            <KleurVeld id="primary-color" label="Primary color" waarde={primair} onChange={setPrimair} />
+            <KleurVeld id="secondary-color" label="Secondary color" waarde={secundair} onChange={setSecundair} />
 
             <div style={{ marginBottom: '24px' }}>
               <label htmlFor="logo-upload" style={labelStyle}>Logo <span style={{ color: '#9CA3AF', fontWeight: 400 }}>(optional, PNG, max 500KB)</span></label>
