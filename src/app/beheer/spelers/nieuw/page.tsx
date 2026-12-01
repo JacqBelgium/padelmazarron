@@ -38,7 +38,7 @@ export default function NieuweSpelerPage() {
       .single()
 
     if (!gebruiker?.club_id) {
-      setFout('Organisation not found. Contact the Super Admin.')
+      setFout('Organization not found. Contact the Super Admin.')
       setLaden(false)
       return
     }

@@ -37,7 +37,7 @@ export default function NieuweWedstrijdPage() {
       .from('gebruikers').select('club_id').eq('auth_id', user.id).single()
 
     if (!gebruiker?.club_id) {
-      setFout('Organisation not found.')
+      setFout('Organization not found.')
       setLaden(false)
       return
     }

@@ -198,7 +198,7 @@ function InvallerPaneel({ match, spelerId, onSluit, onOpgeslagen }: {
       ) : (
         <>
           {sectie('Waiting list', kandidaten.filter(k => k.bron === 'wachtlijst'))}
-          {sectie('Organisation players', kandidaten.filter(k => k.bron === 'club'))}
+          {sectie('Organization players', kandidaten.filter(k => k.bron === 'club'))}
         </>
       )}
       {bevestigingNodig && (

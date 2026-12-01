@@ -89,7 +89,7 @@ export default function InstellingenPage() {
           .single()
 
         if (!gebruiker?.club_id) {
-          setFout('No organisation is linked to your account.')
+          setFout('No organization is linked to your account.')
           return
         }
         setClubId(gebruiker.club_id)
@@ -159,11 +159,11 @@ export default function InstellingenPage() {
 
     if (isDemo) return
     if (!clubId) {
-      setFout('No organisation is linked to your account.')
+      setFout('No organization is linked to your account.')
       return
     }
     if (!naam.trim()) {
-      setFout('Organisation name is required.')
+      setFout('Organization name is required.')
       return
     }
     if (!HEX_KLEUR.test(primair) || !HEX_KLEUR.test(secundair)) {
@@ -243,7 +243,7 @@ export default function InstellingenPage() {
       <main style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 32px' }}>
         <div style={{ background: primaryColor, borderRadius: '14px', padding: '32px', marginBottom: '24px' }}>
           <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', margin: '0 0 8px' }}>SETTINGS</p>
-          <h1 style={{ color: '#fff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Organisation branding</h1>
+          <h1 style={{ color: '#fff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Organization branding</h1>
         </div>
 
         <section style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', marginBottom: '24px' }}>
@@ -256,7 +256,7 @@ export default function InstellingenPage() {
         <section style={{ background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '32px', maxWidth: '520px' }}>
           <form onSubmit={bewaar}>
             <div style={{ marginBottom: '20px' }}>
-              <label htmlFor="club-naam" style={labelStyle}>Organisation name</label>
+              <label htmlFor="club-naam" style={labelStyle}>Organization name</label>
               <input
                 id="club-naam"
                 type="text"

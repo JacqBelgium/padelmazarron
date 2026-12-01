@@ -43,7 +43,7 @@ export default function ClubPage({ params }: { params: { id: string } }) {
 
   if (!club) return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Inter, sans-serif' }}>
-      Organisation not found.
+      Organization not found.
     </div>
   )
 

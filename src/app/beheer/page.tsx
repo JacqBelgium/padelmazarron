@@ -98,7 +98,7 @@ export default function BeheerPage() {
             <div style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '28px', cursor: 'pointer' }}>
               <div style={{ fontSize: '32px', marginBottom: '16px' }}>👥</div>
               <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', marginBottom: '6px' }}>Players</h3>
-              <p style={{ color: '#9CA3AF', fontSize: '14px', margin: 0 }}>Manage the players of your organisation</p>
+              <p style={{ color: '#9CA3AF', fontSize: '14px', margin: 0 }}>Manage the players of your organization</p>
             </div>
           </a>
 
@@ -130,7 +130,7 @@ export default function BeheerPage() {
             <div style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '28px', cursor: 'pointer' }}>
               <div style={{ fontSize: '32px', marginBottom: '16px' }}>⚙️</div>
               <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', marginBottom: '6px' }}>Settings</h3>
-              <p style={{ color: '#9CA3AF', fontSize: '14px', margin: 0 }}>Organisation name, colours and logo</p>
+              <p style={{ color: '#9CA3AF', fontSize: '14px', margin: 0 }}>Organization name, colours and logo</p>
             </div>
           </a>
 

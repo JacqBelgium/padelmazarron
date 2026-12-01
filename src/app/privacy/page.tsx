@@ -44,7 +44,7 @@ export default function PrivacyPage() {
         <div style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '28px', marginBottom: '20px' }}>
           <h2 style={{ color: '#0A1628', fontWeight: 800, fontSize: '16px', marginBottom: '12px' }}>Why do we use your data?</h2>
           <ul style={{ color: '#6B7280', fontSize: '15px', lineHeight: 2, paddingLeft: '20px', margin: 0 }}>
-            <li>Organisation of the padel competition</li>
+            <li>Organization of the padel competition</li>
             <li>Communication about matches and results</li>
             <li>Publication of standings (first name + first letter of last name only)</li>
           </ul>

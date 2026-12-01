@@ -84,7 +84,7 @@ export async function POST(request: NextRequest) {
         `clubs/onboard validation failed: missing field ${missingFields({ naam, clubnaam, email, sport })}`
       )
       return NextResponse.json(
-        { fout: 'Name, organisation name, email and sport are required.' },
+        { fout: 'Name, organization name, email and sport are required.' },
         { status: 400 }
       )
     }
@@ -201,7 +201,7 @@ export async function POST(request: NextRequest) {
         html: `
           <h2>Welcome to RacketComp</h2>
           <p>Dear ${escapeHtml(trimmedContactpersoon)},</p>
-          <p>Your organisation <strong>${escapeHtml(trimmedClubNaam)}</strong> has been created, and you are its Admin.</p>
+          <p>Your organization <strong>${escapeHtml(trimmedClubNaam)}</strong> has been created, and you are its Admin.</p>
           <p>You can log in at: <a href="https://comp.racketcomp.eu/login">https://comp.racketcomp.eu/login</a></p>
           <p><strong>Temporary password:</strong> ${temporaryPassword}</p>
           <p>We recommend that you change this password straight after you log in.</p>
@@ -238,7 +238,7 @@ export async function POST(request: NextRequest) {
 
       console.error('Onboarding fout:', foutCode(error))
 
-      return NextResponse.json({ fout: 'Could not create the organisation and its admin.' }, { status: 500 })
+      return NextResponse.json({ fout: 'Could not create the organization and its admin.' }, { status: 500 })
     }
   } catch (error) {
     console.error('Onboarding request fout:', foutCode(error))

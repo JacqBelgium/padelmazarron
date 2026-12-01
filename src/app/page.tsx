@@ -33,7 +33,7 @@ function ClubZoeker() {
           value={zoekterm}
           onChange={e => setZoekterm(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && zoek()}
-          placeholder="Enter organisation name..."
+          placeholder="Enter organization name..."
           style={{
             flex: 1, padding: '14px 20px', borderRadius: '8px',
             border: '2px solid #E5E7EB', fontSize: '16px',
@@ -54,7 +54,7 @@ function ClubZoeker() {
       </div>
 
       {gezoekt && resultaten.length === 0 && (
-        <p style={{ color: '#9CA3AF', fontSize: '15px' }}>No organisation found. Contact us to register your organisation.</p>
+        <p style={{ color: '#9CA3AF', fontSize: '15px' }}>No organization found. Contact us to register your organization.</p>
       )}
 
       {resultaten.map(club => (
@@ -147,7 +147,7 @@ export default function LandingPage() {
             color: 'rgba(255,255,255,0.65)', fontSize: 'clamp(16px, 2vw, 20px)',
             maxWidth: '560px', lineHeight: 1.6, marginBottom: '48px',
           }}>
-            The American-format competition platform for racket sport organisations.
+            The American-format competition platform for racket sport organizations.
             Automated schedules, live standings, and score management —
             all in one place.
           </p>
@@ -171,7 +171,7 @@ export default function LandingPage() {
           </div>
 
           <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '13px', marginTop: '24px' }}>
-            Free for organisations · No credit card required
+            Free for organizations · No credit card required
           </p>
         </div>
 
@@ -212,14 +212,14 @@ export default function LandingPage() {
         <div style={{ maxWidth: '900px', margin: '0 auto' }}>
           <p style={{ color: '#1F5C99', fontWeight: 700, fontSize: '12px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '16px' }}>For who</p>
           <h2 style={{ fontSize: 'clamp(28px, 4vw, 48px)', fontWeight: 900, color: '#0A1628', marginBottom: '64px', letterSpacing: '-1px' }}>
-            Built for organisations of all sizes.
+            Built for organizations of all sizes.
           </h2>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '32px' }}>
             {[
               { icon: '🏟️', title: 'Admins', desc: 'Manage players, generate schedules, enter results and send reminders — all from one dashboard.' },
               { icon: '🎾', title: 'Players', desc: 'Follow the live standings and check your schedule online. No login required.' },
-              { icon: '🏆', title: 'Organisers', desc: 'Run American-format competitions for padel, tennis, badminton, squash or pickleball with any number of participants.' },
+              { icon: '🏆', title: 'Organizers', desc: 'Run American-format competitions for padel, tennis, badminton, squash or pickleball with any number of participants.' },
             ].map(item => (
               <div key={item.title} style={{
                 border: '1px solid #E5E7EB', borderRadius: '12px', padding: '32px',
@@ -265,9 +265,9 @@ export default function LandingPage() {
       {/* FIND YOUR CLUB */}
       <section id="find" style={{ background: '#ffffff', padding: '96px 48px', textAlign: 'center' }}>
         <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-          <p style={{ color: '#1F5C99', fontWeight: 700, fontSize: '12px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '16px' }}>Find your organisation</p>
+          <p style={{ color: '#1F5C99', fontWeight: 700, fontSize: '12px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '16px' }}>Find your organization</p>
           <h2 style={{ fontSize: 'clamp(28px, 4vw, 40px)', fontWeight: 900, color: '#0A1628', marginBottom: '40px', letterSpacing: '-1px' }}>
-            Already a player?<br />Find your organisation’s competition.
+            Already a player?<br />Find your organization’s competition.
           </h2>
           <ClubZoeker />
         </div>
@@ -281,7 +281,7 @@ export default function LandingPage() {
             <span style={{ color: '#E8C547' }}>next competition?</span>
           </h2>
           <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: '18px', marginBottom: '40px', lineHeight: 1.6 }}>
-            Contact us to set up your organisation. Free for the first season.
+            Contact us to set up your organization. Free for the first season.
           </p>
           <a href="mailto:info@vandersteen.be" style={{
             background: '#E8C547', color: '#0A1628',

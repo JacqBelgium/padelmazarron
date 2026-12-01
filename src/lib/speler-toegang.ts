@@ -8,8 +8,8 @@ export function spelerFout(tekst: string, status: number) {
   return NextResponse.json({ fout: tekst }, { status })
 }
 
-// Logged in, not a demo user, and the player belongs to the user's organisation (a Super Admin may act
-// on any organisation). A player of another organisation answers like a player that does not exist.
+// Logged in, not a demo user, and the player belongs to the user's organization (a Super Admin may act
+// on any organization). A player of another organization answers like a player that does not exist.
 export async function spelerToegang(spelerId: string): Promise<
   | { ok: true; admin: SupabaseClient; speler: { id: string; club_id: string; status: string } }
   | { ok: false; response: NextResponse }

@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
       .eq('id', wedstrijd_id)
       .maybeSingle()
 
-    // Organisation name: the branding name (tenant_config.naam), else the club name, else RacketComp.
+    // Organization name: the branding name (tenant_config.naam), else the club name, else RacketComp.
     let organisatie = 'RacketComp'
     if (wedstrijd?.club_id) {
       const [{ data: config }, { data: club }] = await Promise.all([
@@ -112,7 +112,7 @@ export async function POST(request: NextRequest) {
             <p>Dear ${escapeHtml(speler.voornaam)},</p>
             <p>We have not received the results for <strong>Round ${escapeHtml(ronde?.ronde_nummer)}</strong> of <strong>${escapeHtml(wedstrijd?.naam)}</strong> yet.</p>
             <p>Match ${escapeHtml(groep.baan)}: ${groep.spelers.map((s: any) => `${escapeHtml(s.voornaam)} ${escapeHtml(s.achternaam)}`).join(', ')}</p>
-            <p>Please pass the results on to the admin of your organisation.</p>
+            <p>Please pass the results on to the admin of your organization.</p>
             <p>View the schedule at: <a href="${process.env.NEXT_PUBLIC_APP_URL}">${process.env.NEXT_PUBLIC_APP_URL}</a></p>
             <br>
             <p>Kind regards,<br>${escapeHtml(organisatie)}</p>

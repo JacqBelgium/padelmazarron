@@ -20,7 +20,7 @@ function RacketCompLogo() {
   )
 }
 
-// Header of every admin page: organisation name, role label, account email and a DEMO badge, with the
+// Header of every admin page: organization name, role label, account email and a DEMO badge, with the
 // demo banner under it for a demo user. With `theme` (the branding preview) only the bar itself is shown.
 export default function TenantNav({ back, children, theme }: TenantNavProps) {
   const context = useTenantContext()

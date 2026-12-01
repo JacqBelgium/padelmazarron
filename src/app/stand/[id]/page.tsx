@@ -19,7 +19,7 @@ export default function PubliekeStandPage({ params }: { params: { id: string } }
   const [heren, setHeren] = useState<StandRij[]>([])
   const [dames, setDames] = useState<StandRij[]>([])
   const [laden, setLaden] = useState(true)
-  // Only true when the route sent the forfaits field (the organiser chose to show missed rounds).
+  // Only true when the route sent the forfaits field (the organizer chose to show missed rounds).
   const [toonForfaits, setToonForfaits] = useState(false)
   const [gestart, setGestart] = useState(false)
 

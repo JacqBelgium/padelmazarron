@@ -50,7 +50,7 @@ export default function WedstrijdBeheerPage() {
       supabase.from('rondes').select('id', { count: 'exact', head: true }).eq('wedstrijd_id', id),
       supabase.from('groepen').select('status, rondes!inner(wedstrijd_id), sets(games_team1, games_team2)').eq('rondes.wedstrijd_id', id),
     ])
-    // Player picker: only active (not blocked) players of the competition's own organisation.
+    // Player picker: only active (not blocked) players of the competition's own organization.
     const { data: s } = w
       ? await supabase.from('spelers').select('*').eq('club_id', w.club_id).eq('status', 'Actief').order('achternaam')
       : { data: [] }

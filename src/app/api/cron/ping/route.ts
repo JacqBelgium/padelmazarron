@@ -85,7 +85,7 @@ export async function GET(request: Request) {
       <h2>RacketComp Daily Update</h2>
       <p>The database is active and healthy ✓</p>
       <table>
-        <tr><td><strong>Organisations:</strong></td><td>${clubs}</td></tr>
+        <tr><td><strong>Organizations:</strong></td><td>${clubs}</td></tr>
         <tr><td><strong>Players:</strong></td><td>${spelers}</td></tr>
         <tr><td><strong>Competitions:</strong></td><td>${wedstrijden}</td></tr>
         <tr><td><strong>Matches with results:</strong></td><td>${sets}</td></tr>
