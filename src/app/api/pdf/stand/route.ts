@@ -58,7 +58,7 @@ export async function GET(request: NextRequest) {
 
   // Each row also carries forfaits (missed rounds); it does not affect the ranking.
   // Positions are numbered per list (men and women each start at 1); equal totals share a position.
-  // Missed rounds are only public when the organizer allows it; otherwise the field is left out entirely.
+  // Missed rounds are only public when the initiator allows it; otherwise the field is left out entirely.
   const toonForfaits = wedstrijd?.toon_forfaits_publiek === true
   const zonderForfaits = <T extends { forfaits: number }>(rij: T) => {
     if (toonForfaits) return rij

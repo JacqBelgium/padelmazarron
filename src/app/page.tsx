@@ -219,7 +219,7 @@ export default function LandingPage() {
             {[
               { icon: '🏟️', title: 'Admins', desc: 'Manage players, generate schedules, enter results and send reminders — all from one dashboard.' },
               { icon: '🎾', title: 'Players', desc: 'Follow the live standings and check your schedule online. No login required.' },
-              { icon: '🏆', title: 'Organizers', desc: 'Run American-format competitions for padel, tennis, badminton, squash or pickleball with any number of participants.' },
+              { icon: '🏆', title: 'Initiators', desc: 'Run American-format competitions for padel, tennis, badminton, squash or pickleball with any number of participants.' },
             ].map(item => (
               <div key={item.title} style={{
                 border: '1px solid #E5E7EB', borderRadius: '12px', padding: '32px',

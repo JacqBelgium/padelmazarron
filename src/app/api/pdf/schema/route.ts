@@ -9,7 +9,7 @@ export const revalidate = 0
 export const fetchCache = 'force-no-store'
 
 // Public schedule. Only abbreviated names are returned (first name + shortened surname), never a full surname,
-// and no results: per match only its outcome (status), when it has one. Unless the organizer shows missed rounds
+// and no results: per match only its outcome (status), when it has one. Unless the initiator shows missed rounds
 // publicly (toon_forfaits_publiek), every outcome is reported as the neutral 'afgerond'.
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url)
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
   }
   const naam = (id: string) => weergaveNaam(voornamen.get(id) ?? '?', korteNamen.get(id))
 
-  // Specific outcomes reveal forfaits and absences, so they are only public when the organizer allows it.
+  // Specific outcomes reveal forfaits and absences, so they are only public when the initiator allows it.
   const toonUitkomsten = wedstrijd.toon_forfaits_publiek === true
   const publiekeUitkomst = (status: string | null) =>
     !isUitkomst(status) ? null : toonUitkomsten ? status : 'afgerond'
