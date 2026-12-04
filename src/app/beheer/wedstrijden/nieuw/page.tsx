@@ -42,8 +42,14 @@ export default function NieuweWedstrijdPage() {
       return
     }
 
+    // Initiator: the creator's platform profile (gebruikers_platform.auth_id = user.id). Without a profile,
+    // or when the lookup fails, organisator_id stays null and the competition is still created.
+    const { data: profiel } = await supabase
+      .from('gebruikers_platform').select('id').eq('auth_id', user.id).maybeSingle()
+
     const { error } = await supabase.from('wedstrijden').insert({
       club_id: gebruiker.club_id,
+      organisator_id: profiel?.id ?? null,
       naam,
       locatie: locatie || null,
       speelformaat: 'mixed_roulerend',
