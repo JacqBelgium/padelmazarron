@@ -4,16 +4,20 @@ import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter, useParams } from 'next/navigation'
 import { useDemo } from '@/lib/useDemo'
-import type { Speler } from '@/types/database'
+import type { Geslacht, Speler } from '@/types/database'
+import { geslachtLabel } from '@/lib/labels'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 import Bevestiging from '@/components/Bevestiging'
+
+// Gender is required: Man, Woman or Other.
+const GESLACHTEN: Geslacht[] = ['M', 'V', 'X']
 
 export default function BewerkSpelerPage() {
   const [speler, setSpeler] = useState<Speler | null>(null)
   const [voornaam, setVoornaam] = useState('')
   const [achternaam, setAchternaam] = useState('')
-  const [geslacht, setGeslacht] = useState<'M' | 'V'>('M')
+  const [geslacht, setGeslacht] = useState<Geslacht>('M')
   const [email, setEmail] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
   const [status, setStatus] = useState('Actief')
@@ -151,9 +155,9 @@ export default function BewerkSpelerPage() {
             <div style={{ marginBottom: '20px' }}>
               <label style={labelStyle}>Gender</label>
               <div style={{ display: 'flex', gap: '16px' }}>
-                {[{ val: 'M', label: 'Man' }, { val: 'V', label: 'Woman' }].map(opt => (
+                {GESLACHTEN.map(val => ({ val, label: geslachtLabel(val) })).map(opt => (
                   <label key={opt.val} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: isDemo ? 'not-allowed' : 'pointer', fontSize: '14px', color: '#374151' }}>
-                    <input type="radio" value={opt.val} checked={geslacht === opt.val} onChange={() => !isDemo && setGeslacht(opt.val as 'M' | 'V')} disabled={isDemo} />
+                    <input type="radio" value={opt.val} checked={geslacht === opt.val} onChange={() => !isDemo && setGeslacht(opt.val)} disabled={isDemo} />
                     {opt.label}
                   </label>
                 ))}

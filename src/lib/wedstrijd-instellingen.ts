@@ -1,5 +1,7 @@
 // Competition settings shared by the new-competition form and the competition page.
 import { parseDatum, rondeDatums } from './schema-planning'
+import type { CompetitieSoort } from '@/types/database'
+import { STANDAARD_COMPETITIE_SOORT, isCompetitieSoort, soortVan } from './competitie-soort'
 
 export const MAX_DEELNEMERS_OPTIES = [4, 8, 12, 16] as const
 export const STANDAARD_MAX_DEELNEMERS = 16
@@ -39,6 +41,8 @@ export type InstellingenWaarden = {
   forfaitGames: string
   // Show missed rounds (F) on the public standings and PDF. Editable at any time.
   toonForfaitsPubliek: boolean
+  // Men / Women / Everyone. Only editable while the competition is a draft.
+  competitieSoort: CompetitieSoort
   // Not form fields:
   // - opgeslagenSpeelduur: the stored duration, kept as an extra option when it is not 60 or 90.
   // - legacy: existing competition without a total (games_per_wedstrijd null); no total is ever written.
@@ -58,6 +62,7 @@ export type InstellingenPayload = {
   games_per_wedstrijd?: number
   forfait_games: number
   toon_forfaits_publiek: boolean
+  competitie_soort: CompetitieSoort
 }
 
 // New competitions: 90 minutes, total 32, forfeit 16.
@@ -71,6 +76,7 @@ export const legeInstellingen: InstellingenWaarden = {
   gamesPerWedstrijd: String(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR]),
   forfaitGames: String(voorgesteldForfait(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR])),
   toonForfaitsPubliek: false,
+  competitieSoort: STANDAARD_COMPETITIE_SOORT,
   opgeslagenSpeelduur: '',
   legacy: false,
 }
@@ -104,6 +110,7 @@ type WedstrijdInstellingenBron = {
   games_per_wedstrijd?: number | null
   forfait_games?: number | null
   toon_forfaits_publiek?: boolean | null
+  competitie_soort?: string | null
 }
 
 export function waardenUitWedstrijd(w: WedstrijdInstellingenBron): InstellingenWaarden {
@@ -120,6 +127,7 @@ export function waardenUitWedstrijd(w: WedstrijdInstellingenBron): InstellingenW
     gamesPerWedstrijd: totaal === null ? '' : String(totaal),
     forfaitGames: String(forfait),
     toonForfaitsPubliek: w.toon_forfaits_publiek === true,
+    competitieSoort: soortVan(w),
     opgeslagenSpeelduur: speelduur,
     legacy: totaal === null,
   }
@@ -204,6 +212,8 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
   if (totaal !== null && forfait.forfait_games > totaal)
     return { fout: `Forfait games cannot be more than the total games per match (${totaal}).` }
 
+  if (!isCompetitieSoort(waarden.competitieSoort)) return { fout: 'Choose who can take part: Men, Women or Everyone.' }
+
   const einddatum = berekenEinddatum(waarden)
   if (!einddatum) return { fout: 'Could not compute the end date.' }
 
@@ -219,6 +229,7 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
       ...(totaal !== null ? { games_per_wedstrijd: totaal } : {}),
       forfait_games: forfait.forfait_games,
       toon_forfaits_publiek: waarden.toonForfaitsPubliek,
+      competitie_soort: waarden.competitieSoort,
     },
   }
 }

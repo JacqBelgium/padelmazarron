@@ -8,16 +8,20 @@ import TenantNav from '@/components/TenantNav'
 import { CompetitieNaam } from '@/components/TestBadge'
 import { useTenantContext } from '@/lib/TenantContext'
 import { forfaitTekst, forfaitTitel, geenTotalen, rangschik, telPunten, type PuntRij } from '@/lib/stand'
+import { soortVan } from '@/lib/competitie-soort'
+import { competitieSoortLabel } from '@/lib/labels'
 
 interface StandRij {
-  speler_id: string; naam: string; geslacht: string
+  speler_id: string; naam: string
   totaal_games: number; totaal_sets: number; rondes_gespeeld: number; forfaits: number; positie: number
 }
 
 export default function PuntenstandPage() {
-  const [heren, setHeren] = useState<StandRij[]>([])
-  const [dames, setDames] = useState<StandRij[]>([])
+  const [rijen, setRijen] = useState<StandRij[]>([])
+  const [titel, setTitel] = useState('')
   const [wedstrijdNaam, setWedstrijdNaam] = useState('')
+  // Initiator's name (admin page only; never on the public standings or the PDF). Empty when unknown.
+  const [initiator, setInitiator] = useState('')
   const [laden, setLaden] = useState(true)
   const [berekenen, setBerekenen] = useState(false)
   const [bericht, setBericht] = useState('')
@@ -27,16 +31,29 @@ export default function PuntenstandPage() {
   const { isDemo } = useDemo()
   const id = params.id as string
 
-  useEffect(() => { laadData() }, [])
+  useEffect(() => { laadData(); laadInitiator() }, [])
+
+  // Without an initiator, without access or on any error the line is simply left out.
+  async function laadInitiator() {
+    try {
+      const response = await fetch(`/api/wedstrijden/${id}/initiator`, { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      if (typeof data?.initiator === 'string') setInitiator(data.initiator)
+    } catch {
+      // Leave the line out.
+    }
+  }
 
   async function laadData() {
-    const { data: wedstrijd } = await supabase.from('wedstrijden').select('naam').eq('id', id).maybeSingle()
+    const { data: wedstrijd } = await supabase.from('wedstrijden').select('naam, competitie_soort').eq('id', id).maybeSingle()
     setWedstrijdNaam(wedstrijd?.naam ?? '')
+    setTitel(competitieSoortLabel(soortVan(wedstrijd)))
     // Every confirmed participant is listed; totals come from the punten rows (zeros when there are none).
     const [{ data: deelnemers }, { data: punten }] = await Promise.all([
       supabase
         .from('deelnames')
-        .select('speler_id, spelers(voornaam, achternaam, geslacht)')
+        .select('speler_id, spelers(voornaam, achternaam)')
         .eq('wedstrijd_id', id)
         .eq('uitnodiging_status', 'bevestigd'),
       supabase
@@ -45,17 +62,15 @@ export default function PuntenstandPage() {
         .eq('wedstrijd_id', id).eq('is_invaller', false),
     ])
     const totalen = telPunten((punten ?? []) as PuntRij[])
-    const rijen = ((deelnemers ?? []) as any[])
+    const alle = ((deelnemers ?? []) as any[])
       .filter(d => d.spelers)
       .map(d => ({
         speler_id: d.speler_id as string,
         naam: `${d.spelers.voornaam} ${d.spelers.achternaam}`,
-        geslacht: d.spelers.geslacht as string,
         ...(totalen.get(d.speler_id) ?? geenTotalen()),
       }))
-    // Positions are numbered per list: men and women each start at 1.
-    setHeren(rangschik(rijen.filter(r => r.geslacht === 'M')))
-    setDames(rangschik(rijen.filter(r => r.geslacht === 'V')))
+    // One list with every participant, titled by the competition type (Men, Women or Everyone).
+    setRijen(rangschik(alle))
     setLaden(false)
   }
 
@@ -72,37 +87,35 @@ export default function PuntenstandPage() {
     setBerekenen(false)
   }
 
+  // Never an empty group: without participants only a short message is shown, without a heading.
   function StandTabel({ rijen, titel }: { rijen: StandRij[], titel: string }) {
+    if (rijen.length === 0) return <p style={{ color: '#9CA3AF', fontSize: '14px' }}>No participants yet.</p>
     return (
       <div style={{ marginBottom: '32px' }}>
         <h2 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', marginBottom: '12px' }}>{titel}</h2>
-        {rijen.length === 0 ? (
-          <p style={{ color: '#9CA3AF', fontSize: '14px' }}>No results yet.</p>
-        ) : (
-          <div className="beheer-table-scroll" style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: primaryColor }}>
-                  {['#', 'Player', 'Rounds', 'Matches won', 'Games', 'F'].map(h => (
-                    <th key={h} style={{ padding: '10px 16px', textAlign: h === 'Player' ? 'left' : 'center', color: secondaryColor, fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rijen.map((rij, i) => (
-                  <tr key={rij.speler_id} style={{ borderBottom: '1px solid #F3F4F6', background: i % 2 === 0 ? '#ffffff' : '#F9FAFB' }}>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#9CA3AF', fontSize: '14px' }}>{rij.positie}</td>
-                    <td style={{ padding: '12px 16px', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{rij.naam}</td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', color: '#6B7280', fontSize: '14px' }}>{rij.rondes_gespeeld}</td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', color: '#6B7280', fontSize: '14px' }}>{rij.totaal_sets}</td>
-                    <td style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#1F5C99', fontSize: '16px' }}>{rij.totaal_games}</td>
-                    <td title={forfaitTitel(rij.forfaits) || undefined} style={{ padding: '12px 16px', textAlign: 'center', color: '#DC2626', fontWeight: 700, fontSize: '13px', whiteSpace: 'nowrap' }}>{forfaitTekst(rij.forfaits)}</td>
-                  </tr>
+        <div className="beheer-table-scroll" style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ background: primaryColor }}>
+                {['#', 'Player', 'Rounds', 'Matches won', 'Games', 'F'].map(h => (
+                  <th key={h} style={{ padding: '10px 16px', textAlign: h === 'Player' ? 'left' : 'center', color: secondaryColor, fontSize: '11px', fontWeight: 700, letterSpacing: '1px', textTransform: 'uppercase' }}>{h}</th>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+              </tr>
+            </thead>
+            <tbody>
+              {rijen.map((rij, i) => (
+                <tr key={rij.speler_id} style={{ borderBottom: '1px solid #F3F4F6', background: i % 2 === 0 ? '#ffffff' : '#F9FAFB' }}>
+                  <td style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#9CA3AF', fontSize: '14px' }}>{rij.positie}</td>
+                  <td style={{ padding: '12px 16px', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{rij.naam}</td>
+                  <td style={{ padding: '12px 16px', textAlign: 'center', color: '#6B7280', fontSize: '14px' }}>{rij.rondes_gespeeld}</td>
+                  <td style={{ padding: '12px 16px', textAlign: 'center', color: '#6B7280', fontSize: '14px' }}>{rij.totaal_sets}</td>
+                  <td style={{ padding: '12px 16px', textAlign: 'center', fontWeight: 800, color: '#1F5C99', fontSize: '16px' }}>{rij.totaal_games}</td>
+                  <td title={forfaitTitel(rij.forfaits) || undefined} style={{ padding: '12px 16px', textAlign: 'center', color: '#DC2626', fontWeight: 700, fontSize: '13px', whiteSpace: 'nowrap' }}>{forfaitTekst(rij.forfaits)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     )
   }
@@ -122,8 +135,9 @@ export default function PuntenstandPage() {
       <div style={{ background: primaryColor, padding: '32px', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
         <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div>
-            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}><CompetitieNaam naam={wedstrijdNaam} /></p>
-            <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}>Standings</h1>
+            <p style={{ color: secondaryColor, fontWeight: 700, fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px' }}>Standings</p>
+            <h1 style={{ color: '#ffffff', fontSize: '28px', fontWeight: 900, letterSpacing: '-1px', margin: 0 }}><CompetitieNaam naam={wedstrijdNaam} /></h1>
+            {initiator && <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: '14px', margin: '8px 0 0 0' }}>Initiator: {initiator}</p>}
           </div>
           {!isDemo && (
             <button onClick={herbereken} disabled={berekenen} style={{ background: secondaryColor, color: primaryColor, padding: '10px 24px', borderRadius: '8px', border: 'none', fontWeight: 700, fontSize: '14px', cursor: 'pointer' }}>
@@ -139,8 +153,7 @@ export default function PuntenstandPage() {
             {bericht}
           </div>
         )}
-        <StandTabel rijen={heren} titel="🏆 Men" />
-        <StandTabel rijen={dames} titel="🏆 Women" />
+        <StandTabel rijen={rijen} titel={`🏆 ${titel}`} />
       </div>
 
     </div>

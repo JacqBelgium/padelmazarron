@@ -6,11 +6,16 @@ import { useRouter } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 import { useDemo } from '@/lib/useDemo'
+import type { Geslacht } from '@/types/database'
+import { geslachtLabel } from '@/lib/labels'
+
+// Gender is required: Man, Woman or Other.
+const GESLACHTEN: Geslacht[] = ['M', 'V', 'X']
 
 export default function NieuweSpelerPage() {
   const [voornaam, setVoornaam] = useState('')
   const [achternaam, setAchternaam] = useState('')
-  const [geslacht, setGeslacht] = useState<'M' | 'V'>('M')
+  const [geslacht, setGeslacht] = useState<Geslacht>('M')
   const [email, setEmail] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
   const [fout, setFout] = useState('')
@@ -104,9 +109,9 @@ export default function NieuweSpelerPage() {
             <div style={{ marginBottom: '20px' }}>
               <label style={labelStyle}>Gender</label>
               <div style={{ display: 'flex', gap: '16px' }}>
-                {[{ val: 'M', label: 'Man' }, { val: 'V', label: 'Woman' }].map(opt => (
+                {GESLACHTEN.map(val => ({ val, label: geslachtLabel(val) })).map(opt => (
                   <label key={opt.val} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: '#374151' }}>
-                    <input type="radio" value={opt.val} checked={geslacht === opt.val} onChange={() => setGeslacht(opt.val as 'M' | 'V')} />
+                    <input type="radio" value={opt.val} checked={geslacht === opt.val} onChange={() => setGeslacht(opt.val)} />
                     {opt.label}
                   </label>
                 ))}

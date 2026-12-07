@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { createClient } from '@supabase/supabase-js'
-import { competitieStatusLabel } from '@/lib/labels'
+import { competitieSoortLabel, competitieStatusLabel } from '@/lib/labels'
 
 export default function ClubPage({ params }: { params: { id: string } }) {
   const [club, setClub] = useState<any>(null)
@@ -24,7 +24,7 @@ export default function ClubPage({ params }: { params: { id: string } }) {
 
       const { data: wedstrijdenData } = await client
         .from('wedstrijden')
-        .select('id, naam, datum_van, datum_tot, status, speelformaat')
+        .select('id, naam, datum_van, datum_tot, status, speelformaat, competitie_soort')
         .eq('club_id', params.id)
         .order('datum_van', { ascending: false })
 
@@ -88,7 +88,7 @@ export default function ClubPage({ params }: { params: { id: string } }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
                   <div>
                     <h3 style={{ color: '#0A1628', fontWeight: 700, fontSize: '18px', margin: '0 0 4px 0' }}>{w.naam}</h3>
-                    <p style={{ color: '#6B7280', fontSize: '14px', margin: 0 }}>{w.datum_van} {w.datum_tot ? `→ ${w.datum_tot}` : ''}</p>
+                    <p style={{ color: '#6B7280', fontSize: '14px', margin: 0 }}>{w.datum_van} {w.datum_tot ? `→ ${w.datum_tot}` : ''} · {competitieSoortLabel(w.competitie_soort)}</p>
                   </div>
                   <span style={{
                     background: s.bg, color: s.color,

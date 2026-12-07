@@ -10,7 +10,8 @@ import { useTenantContext } from '@/lib/TenantContext'
 import WedstrijdInstellingenVelden from '@/components/WedstrijdInstellingenVelden'
 import Bevestiging from '@/components/Bevestiging'
 import { CompetitieNaam } from '@/components/TestBadge'
-import { competitieStatusLabel } from '@/lib/labels'
+import { competitieSoortLabel, competitieStatusLabel, geslachtLabel } from '@/lib/labels'
+import { nietPassendBericht, pastBijSoort, soortVan } from '@/lib/competitie-soort'
 import { aantalRondesVan, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
@@ -73,6 +74,10 @@ export default function WedstrijdBeheerPage() {
   // Only confirmed participants whose speler is still active count, exactly as the schedule route does.
   const bevestigdeActieven = deelnames.filter(d => d.uitnodiging_status === 'bevestigd' && d.spelers?.status === 'Actief')
   const kanStarten = isConcept && maxDeelnemers > 0 && bevestigdeActieven.length === maxDeelnemers
+  // The saved type decides who the picker offers; a changed but unsaved type has no effect yet.
+  const soort = soortVan(wedstrijd)
+  const volledigeNaam = (s: { voornaam?: string | null; achternaam?: string | null } | null | undefined) =>
+    `${s?.voornaam ?? ''} ${s?.achternaam ?? ''}`.trim()
 
   function toggleSpeler(sid: string) {
     if (!isConcept || isDemo) return
@@ -90,6 +95,10 @@ export default function WedstrijdBeheerPage() {
     const aantal = geselecteerd.size
     if (aantal === 0) { setFout('Select at least one player.'); return }
     if (aantal > maxDeelnemers) { setFout(`You can select at most ${maxDeelnemers} players.`); return }
+    // Only players who fit the competition type can be saved as participants.
+    const nietPassend = alleSpelers.filter(s => geselecteerd.has(s.id) && !pastBijSoort(s.geslacht, soort)).map(volledigeNaam)
+    const melding = nietPassendBericht(nietPassend, soort)
+    if (melding) { setFout(`${melding} Remove them from the selection.`); return }
     setOpslaan(true); setFout(''); setBericht('')
     await supabase.from('deelnames').delete().eq('wedstrijd_id', id)
     const nieuweDeelnames = [...geselecteerd].map(speler_id => ({
@@ -125,6 +134,11 @@ export default function WedstrijdBeheerPage() {
       setFout(`${geselecteerd.size} players are selected; remove some before lowering the maximum to ${resultaat.payload.max_deelnemers}.`)
       return
     }
+    // Widening to Everyone is always allowed; restricting to Men or Women only when every confirmed participant fits.
+    const nieuweSoort = resultaat.payload.competitie_soort
+    const nietPassend = bevestigdeActieven.filter(d => !pastBijSoort(d.spelers?.geslacht, nieuweSoort)).map(d => volledigeNaam(d.spelers))
+    const melding = nietPassendBericht(nietPassend, nieuweSoort)
+    if (melding) { setFout(`${melding} Remove them from the participants first, or choose Everyone.`); return }
     setOpslaan(true)
     const { error } = await supabase.from('wedstrijden').update({ ...resultaat.payload, naam }).eq('id', id)
     if (error) setFout(`Error: ${error.message}`)
@@ -265,6 +279,7 @@ export default function WedstrijdBeheerPage() {
           {[
             { label: 'Start date', value: wedstrijd.datum_van },
             { label: 'Format', value: 'Mixed rotating' },
+            { label: 'Who can take part', value: competitieSoortLabel(soort) },
             { label: 'Rounds', value: rondesTekst },
             { label: 'Matches per round', value: String(maxDeelnemers / 4) },
             { label: 'Match', value: wedstrijdSamenvatting(wedstrijd) },
@@ -330,14 +345,17 @@ export default function WedstrijdBeheerPage() {
           {isConcept ? (
             <>
               <div>
-                {alleSpelers.map((speler, i) => {
+                {/* Only players who fit the type; a selected player who does not fit stays visible (marked) so it can be removed. */}
+                {alleSpelers.filter(speler => pastBijSoort(speler.geslacht, soort) || geselecteerd.has(speler.id)).map((speler, i) => {
                   const gekozen = geselecteerd.has(speler.id)
+                  const past = pastBijSoort(speler.geslacht, soort)
                   const uit = isDemo || (!gekozen && vol)
                   return (
                     <label key={speler.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', cursor: uit ? 'default' : 'pointer', opacity: uit && !gekozen ? 0.5 : 1 }}>
                       <input type="checkbox" checked={gekozen} onChange={() => toggleSpeler(speler.id)} disabled={uit} style={{ width: '16px', height: '16px', accentColor: '#1F5C99' }} />
                       <span style={{ fontWeight: 600, color: primaryColor, fontSize: '14px', flex: 1 }}>{speler.voornaam} {speler.achternaam}</span>
-                      <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{speler.geslacht === 'M' ? 'Man' : 'Woman'}</span>
+                      {!past && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
+                      <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(speler.geslacht)}</span>
                     </label>
                   )
                 })}
@@ -363,7 +381,8 @@ export default function WedstrijdBeheerPage() {
                 .map((d, i) => (
                   <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA' }}>
                     <span style={{ fontWeight: 600, color: primaryColor, fontSize: '14px', flex: 1 }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
-                    <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{d.spelers?.geslacht === 'M' ? 'Man' : 'Woman'}</span>
+                    {!pastBijSoort(d.spelers?.geslacht, soort) && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
+                    <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(d.spelers?.geslacht)}</span>
                   </li>
                 ))}
             </ul>

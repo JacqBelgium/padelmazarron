@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useDemo } from '@/lib/useDemo'
 import type { Speler } from '@/types/database'
-import { spelerStatusLabel } from '@/lib/labels'
+import { geslachtLabel, spelerStatusLabel } from '@/lib/labels'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 
@@ -108,7 +108,7 @@ export default function SpelersPage() {
                       {speler.voornaam} {speler.achternaam}
                     </td>
                     <td style={{ padding: '14px 20px', color: '#6B7280', fontSize: '14px' }}>
-                      {speler.geslacht === 'M' ? 'Man' : 'Woman'}
+                      {geslachtLabel(speler.geslacht)}
                     </td>
                     <td style={{ padding: '14px 20px', color: '#6B7280', fontSize: '14px' }}>{speler.email}</td>
                     <td style={{ padding: '14px 20px' }}>

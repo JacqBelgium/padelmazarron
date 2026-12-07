@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 
   const { data: wedstrijd } = await admin
     .from('wedstrijden')
-    .select('naam, datum_van, status, toon_forfaits_publiek')
+    .select('naam, datum_van, status, toon_forfaits_publiek, competitie_soort')
     .eq('id', wedstrijd_id)
     .maybeSingle()
 

@@ -38,6 +38,10 @@ export function forfaitTekst(aantal: number) {
 }
 
 // Title / tooltip text for the F column; empty for 0.
+// Legend for the F column. One F per round the player missed: their team gave a forfeit, they were the absent
+// player, a substitute played for them, or the match was not played (see /api/punten/bereken).
+export const FORFAIT_UITLEG = 'F = one round the player missed (forfeit, absence, replaced by a substitute, or match not played). FF = two missed rounds, FFF = three, and so on; from seven it is shown as F×7.'
+
 export function forfaitTitel(aantal: number) {
   return aantal > 0 ? `Missed rounds: ${aantal}` : ''
 }

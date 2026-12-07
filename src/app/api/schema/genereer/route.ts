@@ -5,6 +5,7 @@ import { genereerWhist, wijsCaptainsToe } from '@/lib/schema-whist'
 import { parseDatum, rondeDatums, schud, vandaagBrussel } from '@/lib/schema-planning'
 import { requireWedstrijdAccess } from '@/lib/api-auth'
 import { foutCode } from '@/lib/foutcode'
+import { nietPassendBericht, pastBijSoort, soortVan } from '@/lib/competitie-soort'
 
 // Always run on request and never serve Supabase data from a cache.
 export const dynamic = 'force-dynamic'
@@ -40,11 +41,22 @@ export async function POST(request: NextRequest) {
     // Players: confirmed participants whose speler is still active.
     const { data: deelnames, error: deelnamesFout } = await admin
       .from('deelnames')
-      .select('speler_id, spelers!inner(status)')
+      .select('speler_id, spelers!inner(status, voornaam, achternaam, geslacht)')
       .eq('wedstrijd_id', wedstrijd_id)
       .eq('uitnodiging_status', 'bevestigd')
       .eq('spelers.status', 'Actief')
     if (deelnamesFout) throw deelnamesFout
+
+    // Every participant must fit the competition type (Men: M, Women: V, Everyone: all). Checked before anything changes.
+    const soort = soortVan(wedstrijd)
+    const nietPassend = (deelnames ?? [])
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .map((d: any) => (Array.isArray(d.spelers) ? d.spelers[0] : d.spelers))
+      .filter(s => s && !pastBijSoort(s.geslacht, soort))
+      .map(s => `${s.voornaam ?? ''} ${s.achternaam ?? ''}`.trim())
+    const melding = nietPassendBericht(nietPassend, soort)
+    if (melding)
+      return NextResponse.json({ fout: `${melding} Remove them from the participants before generating the schedule.` }, { status: 409 })
 
     const n = deelnames?.length ?? 0
 

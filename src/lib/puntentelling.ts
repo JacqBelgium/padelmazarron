@@ -51,7 +51,7 @@ export function berekenSetPunten(uitslag: SetUitslag): SpelerPunten[] {
 export interface StandRij {
   speler_id: string
   weergave_naam: string
-  geslacht: 'M' | 'V'
+  geslacht: 'M' | 'V' | 'X'
   totaal_games: number
   totaal_sets: number
   rondes_gespeeld: number

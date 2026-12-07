@@ -2,6 +2,8 @@ import { createClient as createAdmin } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { korteAchternamenVoorWedstrijd, weergaveNaam } from '@/lib/korte-naam'
 import { geenTotalen, rangschik, telPunten, type PuntRij } from '@/lib/stand'
+import { soortVan } from '@/lib/competitie-soort'
+import { competitieSoortLabel } from '@/lib/labels'
 
 // Always run on request and never serve Supabase data from a cache.
 export const dynamic = 'force-dynamic'
@@ -21,21 +23,33 @@ export async function GET(request: NextRequest) {
 
   const { data: wedstrijd } = await admin
     .from('wedstrijden')
-    .select('naam, datum_van, toon_forfaits_publiek, status')
+    .select('naam, datum_van, toon_forfaits_publiek, status, competitie_soort, club_id')
     .eq('id', wedstrijd_id)
     .maybeSingle()
+
+  // Organization of the competition, for "Organized by": the branding name (tenant_config.naam), else the club
+  // name. Read with the service role here, so it works for visitors who are not logged in. The initiator's
+  // name is never sent.
+  let organisatie = ''
+  if (wedstrijd?.club_id) {
+    const [{ data: config }, { data: club }] = await Promise.all([
+      admin.from('tenant_config').select('naam').eq('club_id', wedstrijd.club_id).maybeSingle(),
+      admin.from('clubs').select('naam').eq('id', wedstrijd.club_id).maybeSingle(),
+    ])
+    organisatie = config?.naam?.trim() || club?.naam?.trim() || ''
+  }
 
   // A competition that has not started (or does not exist) lists no participants.
   const gestart = !!wedstrijd && wedstrijd.status !== 'Concept'
   if (!gestart) {
-    return NextResponse.json({ wedstrijd: wedstrijd?.naam ?? '', datum: wedstrijd?.datum_van ?? '', gestart: false, heren: [], dames: [] })
+    return NextResponse.json({ wedstrijd: wedstrijd?.naam ?? '', organisatie, datum: wedstrijd?.datum_van ?? '', gestart: false, titel: '', rijen: [] })
   }
 
   // Every confirmed participant is listed; totals come from the punten rows (zeros when there are none).
   const [{ data: deelnemers }, { data: punten }] = await Promise.all([
     admin
       .from('deelnames')
-      .select('speler_id, spelers(voornaam, geslacht)')
+      .select('speler_id, spelers(voornaam)')
       .eq('wedstrijd_id', wedstrijd_id)
       .eq('uitnodiging_status', 'bevestigd'),
     admin
@@ -52,12 +66,12 @@ export async function GET(request: NextRequest) {
     .filter(d => d.spelers)
     .map(d => ({
       naam: weergaveNaam(d.spelers.voornaam, korteNamen.get(d.speler_id)),
-      geslacht: d.spelers.geslacht as string,
       ...(totalen.get(d.speler_id) ?? geenTotalen()),
     }))
 
-  // Each row also carries forfaits (missed rounds); it does not affect the ranking.
-  // Positions are numbered per list (men and women each start at 1); equal totals share a position.
+  // One list with every participant, titled by the competition type (Men, Women or Everyone); the type
+  // rules make sure every participant fits it. Equal totals share a position. Each row also carries
+  // forfaits (missed rounds); it does not affect the ranking.
   // Missed rounds are only public when the initiator allows it; otherwise the field is left out entirely.
   const toonForfaits = wedstrijd?.toon_forfaits_publiek === true
   const zonderForfaits = <T extends { forfaits: number }>(rij: T) => {
@@ -66,15 +80,15 @@ export async function GET(request: NextRequest) {
     const { forfaits, ...rest } = rij
     return rest
   }
-  const heren = rangschik(alle.filter(r => r.geslacht === 'M')).map(zonderForfaits)
-  const dames = rangschik(alle.filter(r => r.geslacht === 'V')).map(zonderForfaits)
+  const rijen = rangschik(alle).map(zonderForfaits)
 
   // Geef JSON terug — PDF generatie gebeurt client-side
   return NextResponse.json({
     wedstrijd: wedstrijd?.naam ?? '',
+    organisatie,
     datum: wedstrijd?.datum_van ?? '',
     gestart: true,
-    heren,
-    dames,
+    titel: competitieSoortLabel(soortVan(wedstrijd)),
+    rijen,
   })
 }

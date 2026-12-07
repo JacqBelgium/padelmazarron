@@ -4,10 +4,13 @@
 
 export type AbonnementType = 'freemium' | 'premium'
 export type AbonnementStatus = 'actief' | 'verlopen' | 'gepauzeerd'
-export type Geslacht = 'M' | 'V'
+// M = Man, V = Woman, X = Other.
+export type Geslacht = 'M' | 'V' | 'X'
 export type Categorie = 'Alle' | 'Junior' | 'Senior' | '50+'
 export type SpelerStatus = 'Actief' | 'Afgemeld' | 'Geblokkeerd' | 'Verwijderd'
 export type WedstrijdStatus = 'Concept' | 'Actief' | 'Afgesloten'
+// Who may take part: Mannen (M only), Vrouwen (V only), Iedereen (everyone, including X).
+export type CompetitieSoort = 'Mannen' | 'Vrouwen' | 'Iedereen'
 export type Speelformaat = 'mixed_roulerend' | 'dubbel_heren' | 'dubbel_dames' | 'mixed_vast' | 'enkel_heren' | 'enkel_dames'
 export type SchemaType = 'kort' | 'volledig'
 export type RondeStatus = 'Open' | 'Volledig' | 'Afgesloten'
@@ -50,6 +53,8 @@ export interface Wedstrijd {
   forfait_games?: number | null; toon_forfaits_publiek?: boolean | null
   // Total games per match (1 to 99); null for a legacy competition without a total.
   games_per_wedstrijd?: number | null
+  // Defaults to 'Iedereen' in the database.
+  competitie_soort?: CompetitieSoort | null
 }
 
 export interface Deelname {

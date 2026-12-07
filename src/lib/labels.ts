@@ -16,6 +16,21 @@ export function spelerStatusLabel(status: string | null | undefined) {
   return status || '-'
 }
 
+// Gender: M Man, V Woman, X Other.
+export function geslachtLabel(geslacht: string | null | undefined) {
+  if (geslacht === 'M') return 'Man'
+  if (geslacht === 'V') return 'Woman'
+  if (geslacht === 'X') return 'Other'
+  return '-'
+}
+
+// Competition type: Mannen Men, Vrouwen Women, anything else (Iedereen or empty) Everyone.
+export function competitieSoortLabel(soort: string | null | undefined) {
+  if (soort === 'Mannen') return 'Men'
+  if (soort === 'Vrouwen') return 'Women'
+  return 'Everyone'
+}
+
 // Role of the logged-in account: gebruikers.rol 'admin' is the Super Admin, every other value an Admin.
 export function rolLabel(rol: string | null | undefined) {
   return rol === 'admin' ? 'Super Admin' : 'Admin'

@@ -14,6 +14,9 @@ import {
   effectieveRondes,
   type InstellingenWaarden,
 } from '@/lib/wedstrijd-instellingen'
+import { COMPETITIE_SOORTEN } from '@/lib/competitie-soort'
+import { competitieSoortLabel } from '@/lib/labels'
+import type { CompetitieSoort } from '@/types/database'
 
 type Props = {
   waarden: InstellingenWaarden
@@ -39,6 +42,7 @@ const NOTITIES = [
   'Choose 60 or 90 minutes. This suggests the total games and the forfait games. It cannot be changed after the competition has started.',
   'Every match is played to this total, for example 10-14 out of 24. When you enter one score, the other is filled in. You get a warning when the scores do not add up, but you can still save. It cannot be changed after the start.',
   'When a team does not show up, the other team gets this number of games. The default is half of the total. It cannot be changed after the start; on the round page you can still adjust it for a single match.',
+  'Men: only players with gender Man. Women: only Woman. Everyone: all players, including Other. You can always widen it to Everyone; you can only restrict it when every confirmed participant fits. It cannot be changed after the start.',
 ]
 
 // Superscript link to note n in the Notes block below the fields.
@@ -129,6 +133,12 @@ export default function WedstrijdInstellingenVelden({ waarden, onChange, alleenL
           <div style={cel}>
             <label style={labelStyle} htmlFor="forfait_games">Forfait games<Noot n={5} /></label>
             <input id="forfait_games" type="number" min={FORFAIT_GAMES_MIN} max={waarden.legacy ? FORFAIT_GAMES_MAX : Math.min(FORFAIT_GAMES_MAX, Number(waarden.gamesPerWedstrijd) || FORFAIT_GAMES_MAX)} step={1} value={waarden.forfaitGames} onChange={e => onChange('forfaitGames', e.target.value)} style={inputStyle} required disabled={alleenLezen} />
+          </div>
+          <div style={cel}>
+            <label style={labelStyle} htmlFor="competitie_soort">Who can take part<Noot n={6} /></label>
+            <select id="competitie_soort" value={waarden.competitieSoort} onChange={e => onChange('competitieSoort', e.target.value as CompetitieSoort)} style={inputStyle} required disabled={alleenLezen}>
+              {COMPETITIE_SOORTEN.map(soort => <option key={soort} value={soort}>{competitieSoortLabel(soort)}</option>)}
+            </select>
           </div>
         </div>
         <label htmlFor="toon_forfaits_publiek" style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '20px', color: '#374151', fontSize: '14px', cursor: publiekAlleenLezen ? 'default' : 'pointer' }}>
