@@ -35,6 +35,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 
       for (const rij of data ?? []) {
         if (typeof rij.email !== 'string') continue
+        // A withdrawn invitation does not count: the player is shown without status and can be invited again.
+        if (rij.status === 'ingetrokken') continue
         let status: UitnodigingStatus | null = null
         if (rij.status === 'uitgenodigd') {
           const verloopt = rij.verloopt_op ? new Date(rij.verloopt_op).getTime() : new Date(rij.created_at).getTime() + STANDAARD_GELDIGHEID_MS

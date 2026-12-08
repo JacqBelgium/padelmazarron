@@ -17,7 +17,7 @@ import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
 import { aantalRondesVan, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
-  spelers: { voornaam: string; achternaam: string; geslacht: string; status: string } | null
+  spelers: { voornaam: string; achternaam: string; geslacht: string; status: string; email: string | null } | null
 }
 
 type GenereerAntwoord = { status: number; data: { fout?: string; rondes?: number; wedstrijden_per_ronde?: number; einddatum?: string } }
@@ -30,10 +30,14 @@ export default function WedstrijdBeheerPage() {
   const [geselecteerd, setGeselecteerd] = useState<Set<string>>(new Set())
   // Invitation status per email address (lower case) for this competition.
   const [uitnodigingen, setUitnodigingen] = useState<Map<string, UitnodigingStatus>>(new Map())
+  // Per player: is a level known for the competition's sport? Only true/false, never the level itself.
+  const [niveauBekend, setNiveauBekend] = useState<Map<string, boolean>>(new Map())
+  // Search in the invite list (first name, last name, email); the selection is kept while searching.
+  const [zoekterm, setZoekterm] = useState('')
   // Result of the last 'Invite selected' per player.
   const [resultaten, setResultaten] = useState<Map<string, { ok: boolean; tekst: string }>>(new Map())
   const [uitnodigen, setUitnodigen] = useState(false)
-  // Participation (deelnames.id) whose removal is being confirmed.
+  // Player (speler id) whose removal or invitation withdrawal is being confirmed.
   const [verwijderVraag, setVerwijderVraag] = useState<string | null>(null)
   const [instellingen, setInstellingen] = useState<InstellingenWaarden>(legeInstellingen)
   const [bestaandeRondes, setBestaandeRondes] = useState(0)
@@ -52,7 +56,20 @@ export default function WedstrijdBeheerPage() {
   const { isDemo } = useDemo()
   const id = params.id as string
 
-  useEffect(() => { laadData(); laadUitnodigingen() }, [])
+  useEffect(() => { laadData(); laadUitnodigingen(); laadNiveauStatus() }, [])
+
+  // Level known or unknown per player, from a server route (service role); on any error no label is shown.
+  async function laadNiveauStatus() {
+    try {
+      const response = await fetch(`/api/wedstrijden/${id}/niveaus`, { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      const niveaus: Record<string, unknown> = data?.niveaus && typeof data.niveaus === 'object' ? data.niveaus : {}
+      setNiveauBekend(new Map(Object.entries(niveaus).map(([spelerId, bekend]) => [spelerId, bekend === true])))
+    } catch {
+      // Leave the labels out.
+    }
+  }
 
   // Invitation statuses come from a server route (service role); on any error the list simply shows none.
   async function laadUitnodigingen() {
@@ -70,14 +87,24 @@ export default function WedstrijdBeheerPage() {
   async function laadData() {
     const [{ data: w }, { data: d }, { count: rondesAantal }, { data: groepen }] = await Promise.all([
       supabase.from('wedstrijden').select('*').eq('id', id).single(),
-      supabase.from('deelnames').select('*, spelers(voornaam, achternaam, geslacht, status)').eq('wedstrijd_id', id),
+      supabase.from('deelnames').select('*, spelers(voornaam, achternaam, geslacht, status, email)').eq('wedstrijd_id', id),
       supabase.from('rondes').select('id', { count: 'exact', head: true }).eq('wedstrijd_id', id),
       supabase.from('groepen').select('status, rondes!inner(wedstrijd_id), sets(games_team1, games_team2)').eq('rondes.wedstrijd_id', id),
     ])
-    // Player picker: only active (not blocked) players of the competition's own organization.
-    const { data: s } = w
-      ? await supabase.from('spelers').select('*').eq('club_id', w.club_id).eq('status', 'Actief').order('achternaam')
-      : { data: [] }
+    // Player picker: only active (not blocked) players of the competition's own organization, loaded in blocks
+    // of 1000 so a large organization is never cut off (same approach as invallers.ts).
+    const s: Speler[] = []
+    if (w) {
+      for (let van = 0; ; van += 1000) {
+        const { data, error } = await supabase
+          .from('spelers').select('*').eq('club_id', w.club_id).eq('status', 'Actief')
+          .order('achternaam').order('id')
+          .range(van, van + 999)
+        if (error) break
+        s.push(...((data ?? []) as Speler[]))
+        if (!data || data.length < 1000) break
+      }
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     setHeeftUitslagen(((groepen ?? []) as any[]).some(g =>
       (g.status && g.status !== 'gepland')
@@ -86,7 +113,7 @@ export default function WedstrijdBeheerPage() {
     setBestaandeRondes(rondesAantal ?? 0)
     setWedstrijd(w)
     if (w) { setInstellingen(waardenUitWedstrijd(w)); setNaam(w.naam ?? '') }
-    setAlleSpelers(s ?? [])
+    setAlleSpelers(s)
     setDeelnames((d ?? []) as DeelnameMetSpeler[])
     setLaden(false)
   }
@@ -151,15 +178,31 @@ export default function WedstrijdBeheerPage() {
   }
 
   // Removes exactly one participation row (only in Concept, not in demo).
-  async function verwijderDeelnemer(deelnameId: string) {
+  // Removes one player through the server route: deletes that participation (if any) and withdraws the player's
+  // invitations for this competition, so the player can be invited again. Also used for 'Withdraw' on an open or
+  // waiting-list invitation (there is no participation then). Only in Concept, not in demo.
+  async function trekIn(spelerId: string, isDeelnemer: boolean) {
     if (isDemo || !isConcept) return
     setVerwijderVraag(null)
     setOpslaan(true); setFout(''); setBericht('')
-    const { data, error } = await supabase.from('deelnames').delete().eq('id', deelnameId).eq('wedstrijd_id', id).select('id')
-    if (error || !data || data.length === 0) setFout('Could not remove the participant. Please try again.')
-    else { setBericht('✓ Participant removed.'); await laadData() }
-    setOpslaan(false)
+    try {
+      const response = await fetch(`/api/wedstrijden/${id}/deelnemers/verwijder`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ speler_id: spelerId }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) setFout(data?.fout ?? (isDeelnemer ? 'Could not remove the participant. Please try again.' : 'The invitation could not be withdrawn. Please try again.'))
+      else if (isDeelnemer) setBericht('✓ Participant removed. You can invite the player again.')
+      else setBericht(data?.ingetrokken > 0 ? '✓ Invitation withdrawn. You can invite the player again.' : 'There was no open invitation to withdraw.')
+      // Also after an error: the participation may already be gone.
+      await Promise.all([laadData(), laadUitnodigingen()])
+    } catch {
+      setFout('Something went wrong. Please try again.')
+    } finally {
+      setOpslaan(false)
+    }
   }
+
 
   async function slaInstellingenOp(e: React.FormEvent) {
     e.preventDefault()
@@ -251,6 +294,17 @@ export default function WedstrijdBeheerPage() {
 
   const aantalGeselecteerd = geselecteerd.size
   const vol = bevestigdeActieven.length >= maxDeelnemers
+  // Invite list: players who fit the type, plus already selected players. Confirmed participants are left out:
+  // they are shown in the participants list above. The counter counts only this list.
+  const uitnodigbareSpelers = alleSpelers.filter(speler => !deelnemerIds.has(speler.id) && (pastBijSoort(speler.geslacht, soort) || geselecteerd.has(speler.id)))
+  // Search: every word must occur in the first name, last name or email (case-insensitive, parts of words work).
+  const zoekwoorden = zoekterm.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const zichtbareSpelers = zoekwoorden.length === 0
+    ? uitnodigbareSpelers
+    : uitnodigbareSpelers.filter(speler => {
+      const tekst = `${speler.voornaam ?? ''} ${speler.achternaam ?? ''} ${speler.email ?? ''}`.toLowerCase()
+      return zoekwoorden.every(woord => tekst.includes(woord))
+    })
   const deelnemersGesorteerd = deelnames
     .filter(d => d.uitnodiging_status === 'bevestigd')
     .sort((a, b) => (a.spelers?.achternaam ?? '').localeCompare(b.spelers?.achternaam ?? ''))
@@ -406,17 +460,20 @@ export default function WedstrijdBeheerPage() {
                 {deelnemersGesorteerd.map((d, i) => (
                   <li key={d.id} style={{ borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 600, color: primaryColor, fontSize: '14px', flex: 1 }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
+                        {d.spelers?.email && <span style={{ display: 'block', color: '#9CA3AF', fontSize: '12px', overflowWrap: 'anywhere' }}>{d.spelers.email}</span>}
+                      </span>
                       {d.spelers?.status && d.spelers.status !== 'Actief' && <span style={{ color: '#9A3412', fontSize: '12px', fontWeight: 600 }}>Not active</span>}
                       {!pastBijSoort(d.spelers?.geslacht, soort) && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                       <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(d.spelers?.geslacht)}</span>
                       {!isDemo && (
-                        <button onClick={() => { setVerwijderVraag(d.id); setFout(''); setBericht('') }} disabled={opslaan || verwijderVraag !== null} style={{ background: 'transparent', border: '1px solid #FECACA', color: '#DC2626', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                        <button onClick={() => { setVerwijderVraag(d.speler_id); setFout(''); setBericht('') }} disabled={opslaan || verwijderVraag !== null} style={{ background: 'transparent', border: '1px solid #FECACA', color: '#DC2626', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
                           Remove
                         </button>
                       )}
                     </div>
-                    {verwijderVraag === d.id && (
+                    {verwijderVraag === d.speler_id && (
                       <div style={{ padding: '0 24px 12px' }}>
                         <Bevestiging
                           vraag={`Remove ${volledigeNaam(d.spelers)} from this competition?`}
@@ -424,7 +481,7 @@ export default function WedstrijdBeheerPage() {
                           details="Only this participant is removed. You can invite the player again later."
                           bezig={opslaan}
                           gevaarlijk
-                          onBevestig={() => verwijderDeelnemer(d.id)}
+                          onBevestig={() => trekIn(d.speler_id, true)}
                           onAnnuleer={() => setVerwijderVraag(null)}
                         />
                       </div>
@@ -433,30 +490,73 @@ export default function WedstrijdBeheerPage() {
                 ))}
               </ul>
 
-              {/* Invite players of the organization by email. Only players who fit the type are listed, plus participants. */}
+              {/* Invite players of the organization by email. Only players who fit the type are listed; participants are not. */}
               <div style={{ padding: '16px 24px', borderTop: '1px solid #F3F4F6', background: '#F9FAFB' }}>
                 <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '14px', margin: '0 0 4px 0' }}>Invite players</h3>
                 <p style={{ color: '#6B7280', fontSize: '12px', margin: 0 }}>
                   Each selected player gets an invitation by email and becomes a participant after accepting. Up to {MAX_UITNODIGINGEN_PER_KEER} at a time.
                   {vol ? ' The competition is full: players who accept now go on the waiting list.' : ''}
                 </p>
+                <p style={{ color: '#6B7280', fontSize: '12px', margin: '4px 0 0 0' }}>Players without a level can add it in their profile when they accept the invitation.</p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px', flexWrap: 'wrap' }}>
+                  <input type="search" value={zoekterm} onChange={e => setZoekterm(e.target.value)} placeholder="Search by name or email" aria-label="Search players by name or email"
+                    style={{ flex: '1 1 220px', minWidth: 0, padding: '8px 12px', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '14px', background: '#ffffff', color: primaryColor }} />
+                  <span style={{ color: '#6B7280', fontSize: '12px' }}>{zichtbareSpelers.length} of {uitnodigbareSpelers.length} players</span>
+                </div>
               </div>
               <div>
-                {alleSpelers.filter(speler => pastBijSoort(speler.geslacht, soort) || deelnemerIds.has(speler.id) || geselecteerd.has(speler.id)).map((speler, i) => {
+                {zichtbareSpelers.length === 0 && (
+                  <p style={{ padding: '12px 24px', margin: 0, color: '#9CA3AF', fontSize: '14px' }}>
+                    {zoekterm.trim() ? `No players match "${zoekterm.trim()}".` : 'No players to invite.'}
+                  </p>
+                )}
+                {zichtbareSpelers.map((speler, i) => {
                   const gekozen = geselecteerd.has(speler.id)
                   const past = pastBijSoort(speler.geslacht, soort)
                   const { label, vast } = spelerStatus(speler)
                   const uit = isDemo || vast || uitnodigen
                   const resultaat = resultaten.get(speler.id)
+                  const niveau = niveauBekend.get(speler.id)
+                  // An open or waiting-list invitation can be withdrawn (the player can then be invited again).
+                  const uitStatus = uitnodigingen.get((speler.email ?? '').trim().toLowerCase())
+                  const kanIntrekken = !isDemo && (uitStatus === 'open' || uitStatus === 'wachtlijst')
                   return (
-                    <label key={speler.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', cursor: uit ? 'default' : 'pointer', opacity: vast ? 0.6 : 1, flexWrap: 'wrap' }}>
+                    <div key={speler.id}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', cursor: uit ? 'default' : 'pointer', opacity: vast ? 0.6 : 1, flexWrap: 'wrap' }}>
                       <input type="checkbox" checked={gekozen} onChange={() => toggleSpeler(speler.id)} disabled={uit} style={{ width: '16px', height: '16px', accentColor: '#1F5C99' }} />
-                      <span style={{ fontWeight: 600, color: primaryColor, fontSize: '14px', flex: 1 }}>{speler.voornaam} {speler.achternaam}</span>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: 'block', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{speler.voornaam} {speler.achternaam}</span>
+                        {speler.email && <span style={{ display: 'block', color: '#9CA3AF', fontSize: '12px', overflowWrap: 'anywhere' }}>{speler.email}</span>}
+                      </span>
                       {resultaat && <span style={{ color: resultaat.ok ? '#166534' : '#9A3412', fontSize: '12px', fontWeight: 600 }}>{resultaat.tekst}</span>}
                       {label && <span style={{ background: '#EEF2FF', color: '#3730A3', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: 600 }}>{label}</span>}
+                      {niveau !== undefined && (
+                        <span style={{ background: niveau ? '#DCFCE7' : '#FEF9C3', color: niveau ? '#166534' : '#854D0E', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: 600 }}>
+                          {niveau ? 'Level known' : 'Level unknown'}
+                        </span>
+                      )}
                       {!past && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                       <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(speler.geslacht)}</span>
+                      {kanIntrekken && (
+                        <button type="button" onClick={e => { e.preventDefault(); setVerwijderVraag(speler.id); setFout(''); setBericht('') }} disabled={opslaan || verwijderVraag !== null} style={{ background: 'transparent', border: '1px solid #FECACA', color: '#DC2626', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                          Withdraw
+                        </button>
+                      )}
                     </label>
+                    {verwijderVraag === speler.id && (
+                      <div style={{ padding: '0 24px 12px' }}>
+                        <Bevestiging
+                          vraag={`Withdraw the invitation for ${volledigeNaam(speler)}?`}
+                          competitie={wedstrijd.naam}
+                          details="The invitation link stops working. You can invite the player again later."
+                          bezig={opslaan}
+                          gevaarlijk
+                          onBevestig={() => trekIn(speler.id, false)}
+                          onAnnuleer={() => setVerwijderVraag(null)}
+                        />
+                      </div>
+                    )}
+                    </div>
                   )
                 })}
               </div>
@@ -480,7 +580,10 @@ export default function WedstrijdBeheerPage() {
                 .sort((a, b) => (a.spelers?.achternaam ?? '').localeCompare(b.spelers?.achternaam ?? ''))
                 .map((d, i) => (
                   <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA' }}>
-                    <span style={{ fontWeight: 600, color: primaryColor, fontSize: '14px', flex: 1 }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
+                      {d.spelers?.email && <span style={{ display: 'block', color: '#9CA3AF', fontSize: '12px', overflowWrap: 'anywhere' }}>{d.spelers.email}</span>}
+                    </span>
                     {!pastBijSoort(d.spelers?.geslacht, soort) && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                     <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(d.spelers?.geslacht)}</span>
                   </li>
