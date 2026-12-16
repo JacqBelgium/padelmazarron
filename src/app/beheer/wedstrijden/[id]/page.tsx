@@ -517,9 +517,10 @@ export default function WedstrijdBeheerPage() {
                   const uit = isDemo || vast || uitnodigen
                   const resultaat = resultaten.get(speler.id)
                   const niveau = niveauBekend.get(speler.id)
-                  // An open or waiting-list invitation can be withdrawn (the player can then be invited again).
+                  // An open, waiting-list or accepted invitation can be withdrawn (the player can then be invited again).
+                  // Accepted players without a participation are in this list; real participants are not (they have Remove).
                   const uitStatus = uitnodigingen.get((speler.email ?? '').trim().toLowerCase())
-                  const kanIntrekken = !isDemo && (uitStatus === 'open' || uitStatus === 'wachtlijst')
+                  const kanIntrekken = !isDemo && (uitStatus === 'open' || uitStatus === 'wachtlijst' || uitStatus === 'geaccepteerd')
                   return (
                     <div key={speler.id}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', cursor: uit ? 'default' : 'pointer', opacity: vast ? 0.6 : 1, flexWrap: 'wrap' }}>
