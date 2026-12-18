@@ -29,13 +29,25 @@ function uitkomstTekst(uitkomst: string | null | undefined) {
   return uitkomst === 'afgerond' ? 'Completed' : uitkomstKort(uitkomst)
 }
 
-// 'A & B vs C & D' with '(captain)' behind the captain; falls back to the player list.
+// 'A & B vs C & D'; falls back to the player list. The captain is shown on its own line (captainTekst).
 function teamsTekst(groep: GroepInfo) {
-  const naam = (s: TeamSpeler) => (s.captain ? `${s.naam} (captain)` : s.naam)
+  const naam = (s: TeamSpeler) => s.naam
   if (groep.team1?.length && groep.team2?.length) {
     return `${groep.team1.map(naam).join(' & ')} vs ${groep.team2.map(naam).join(' & ')}`
   }
   return groep.spelers.join('  ·  ')
+}
+
+// 'Captain: <name>', or null when no captain is known.
+function captainTekst(groep: GroepInfo) {
+  const captain = [...(groep.team1 ?? []), ...(groep.team2 ?? [])].find(s => s.captain)
+  return captain ? `Captain: ${captain.naam}` : null
+}
+
+// Teams with the captain on a second line, for the PDF cell.
+function teamsCelPdf(groep: GroepInfo) {
+  const captain = captainTekst(groep)
+  return captain ? `${teamsTekst(groep)}\n${captain}` : teamsTekst(groep)
 }
 
 export default function PubliekSchemaPage({ params }: { params: { id: string } }) {
@@ -77,8 +89,10 @@ export default function PubliekSchemaPage({ params }: { params: { id: string } }
       autoTable(doc, {
         startY: y,
         head: [['Match', 'Teams', 'Outcome']],
-        body: ronde.groepen.map(g => [`Match ${g.baan}`, teamsTekst(g), uitkomstTekst(g.uitkomst)]),
+        body: ronde.groepen.map(g => [`Match ${g.baan}`, teamsCelPdf(g), uitkomstTekst(g.uitkomst)]),
         theme: 'striped',
+        // A row is two lines when it has a captain; keep each row whole on one page.
+        rowPageBreak: 'avoid',
         headStyles: { fillColor: [31, 92, 153] },
         columnStyles: { 0: { cellWidth: 25 }, 2: { cellWidth: 38 } },
       })
@@ -173,6 +187,9 @@ export default function PubliekSchemaPage({ params }: { params: { id: string } }
                 </span>
                 <span style={{ fontSize: '14px', color: '#374151' }}>
                   {teamsTekst(groep)}
+                  {captainTekst(groep) && (
+                    <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(groep)}</span>
+                  )}
                 </span>
                 <span style={{ fontSize: '12px', fontWeight: 600, color: '#6B7280', whiteSpace: 'nowrap' }}>
                   {uitkomstTekst(groep.uitkomst)}

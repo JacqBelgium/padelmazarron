@@ -8,7 +8,7 @@ import { useTenantContext } from '@/lib/TenantContext'
 import { useDemo } from '@/lib/useDemo'
 import Bevestiging from '@/components/Bevestiging'
 import { CompetitieNaam } from '@/components/TestBadge'
-import { heeftUitkomst, invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
+import { captainTekst, heeftUitkomst,invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
 
 interface RondeInfo {
   id: string; ronde_nummer: number; status: string
@@ -156,6 +156,9 @@ export default function SchemaOverzichtPage() {
                   <span style={{ fontSize: '12px', fontWeight: 700, color: '#1F5C99' }}>Match {match.baan_nummer}</span>
                   <span style={{ fontSize: '14px', color: '#374151' }}>
                     {teamsTekst(match)}
+                    {captainTekst(match) && (
+                      <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(match)}</span>
+                    )}
                     {match.invallers.length > 0 && (
                       <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{invallersTekst(match)}</span>
                     )}

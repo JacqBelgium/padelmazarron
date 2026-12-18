@@ -6,7 +6,7 @@ import { useParams } from 'next/navigation'
 import { useDemo } from '@/lib/useDemo'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
-import { formatDatum, heeftUitkomst, isUitkomst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstLabel, type MatchInfo, type Uitkomst } from '@/lib/ronde-weergave'
+import { captainTekst, formatDatum,heeftUitkomst, isUitkomst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstLabel, type MatchInfo, type Uitkomst } from '@/lib/ronde-weergave'
 import { STANDAARD_FORFAIT_GAMES } from '@/lib/wedstrijd-instellingen'
 import InvallerBeheer from '@/components/InvallerBeheer'
 import Bevestiging from '@/components/Bevestiging'
@@ -471,7 +471,12 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
         {label && <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: '12px', fontWeight: 600 }}>{label}</span>}
       </div>
       <div style={{ padding: '14px 20px' }}>
-        <p style={{ fontSize: '14px', color: '#374151', margin: '0 0 12px 0' }}>{teamsTekst(match)}</p>
+        <p style={{ fontSize: '14px', color: '#374151', margin: '0 0 12px 0' }}>
+          {teamsTekst(match)}
+          {captainTekst(match) && (
+            <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(match)}</span>
+          )}
+        </p>
         <InvallerBeheer match={match} magToewijzen={magInvallerToewijzen} magVerwijderen={magInvallerVerwijderen} onGewijzigd={onInvallerGewijzigd} />
         {u ? (
           <form

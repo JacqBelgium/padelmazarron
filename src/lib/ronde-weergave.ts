@@ -169,14 +169,17 @@ export function invallersTekst(match: MatchInfo) {
     .join('; ')
 }
 
-// 'A & B vs C & D', with '(captain)' behind the captain's name.
+// 'A & B vs C & D'. The captain is shown on its own line (captainTekst).
 export function teamsTekst(match: MatchInfo) {
-  const naam = (id: string) => {
-    const speler = match.spelers.find(s => s.id === id)
-    const tekst = speler ? `${speler.voornaam} ${speler.achternaam}` : '?'
-    return id === match.captain_speler_id ? `${tekst} (captain)` : tekst
-  }
+  const naam = (id: string) => spelerNaam(match, id)
   if (!match.uitslag) return match.spelers.map(s => naam(s.id)).join(' · ')
   const u = match.uitslag
   return `${naam(u.team1_speler1_id)} & ${naam(u.team1_speler2_id)} vs ${naam(u.team2_speler1_id)} & ${naam(u.team2_speler2_id)}`
+}
+
+// 'Captain: <full name>', or null when the match has no known captain.
+export function captainTekst(match: MatchInfo) {
+  if (!match.captain_speler_id) return null
+  const speler = match.spelers.find(s => s.id === match.captain_speler_id)
+  return speler ? `Captain: ${speler.voornaam} ${speler.achternaam}` : null
 }
