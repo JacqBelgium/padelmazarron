@@ -44,6 +44,7 @@ export default function BeheerMobileMenu() {
     { href: '/beheer', label: 'Dashboard' },
     { href: '/beheer/spelers', label: 'Players' },
     { href: '/beheer/wedstrijden', label: 'Competitions' },
+    { href: '/beheer/locaties', label: 'Locations' },
     ...(activeCompetitionId
       ? [{ href: `/beheer/wedstrijden/${activeCompetitionId}/stand`, label: 'Standings' }]
       : []),
