@@ -11,6 +11,8 @@ import { STANDAARD_FORFAIT_GAMES } from '@/lib/wedstrijd-instellingen'
 import InvallerBeheer from '@/components/InvallerBeheer'
 import Bevestiging from '@/components/Bevestiging'
 import { CompetitieNaam } from '@/components/TestBadge'
+import BaanReservering, { type LocatieKeuze } from '@/components/BaanReservering'
+import type { Baanreservering } from '@/lib/baanreservering'
 
 interface RondeInfo { id: string; wedstrijd_id: string; ronde_nummer: number; status: string; start_datum: string | null; eind_datum: string | null }
 interface VolgendeRonde { id: string; status: string; heeftUitslagen: boolean }
@@ -46,13 +48,36 @@ export default function RondeUitslagPage() {
   const [wedstrijdNaam, setWedstrijdNaam] = useState('')
   // Open 'Close round' confirmation with the number of matches without results (counted when it opens).
   const [sluitVraag, setSluitVraag] = useState<{ zonderUitslag: number } | null>(null)
+  // Court reservations per match (groep id) and the organization's locations for the reservation form.
+  const [reserveringen, setReserveringen] = useState<Record<string, Baanreservering>>({})
+  const [locaties, setLocaties] = useState<LocatieKeuze[]>([])
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor } = useTenantContext()
   const { isDemo } = useDemo()
   const rondeId = params.rondeId as string
 
-  useEffect(() => { laadData(); laadInvoerder() }, [])
+  useEffect(() => { laadData(); laadInvoerder(); laadReserveringen(); laadLocaties() }, [])
+
+  async function laadReserveringen() {
+    try {
+      const response = await fetch(`/api/wedstrijden/${params.id}/reserveringen`, { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      const perGroep: Record<string, Baanreservering> = {}
+      for (const r of (Array.isArray(data.reserveringen) ? data.reserveringen : []) as Baanreservering[]) perGroep[r.groep_id] = r
+      setReserveringen(perGroep)
+    } catch { /* the block then shows 'Not reserved'; saving reports its own errors */ }
+  }
+
+  async function laadLocaties() {
+    try {
+      const response = await fetch('/api/locaties', { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      setLocaties((Array.isArray(data.locaties) ? data.locaties : []).map((l: LocatieKeuze) => ({ id: l.id, naam: l.naam })))
+    } catch { /* without locations the form offers only 'Other (type a name)' */ }
+  }
 
   async function laadData() {
     const { data: rondeData, error } = await supabase
@@ -349,6 +374,11 @@ export default function RondeUitslagPage() {
         {bewerkbaar && (
           <p style={{ color: '#6B7280', fontSize: '13px', margin: 0 }}>To clear a result, choose Played, empty both fields and save.</p>
         )}
+        {matches.length > 0 && (
+          <p style={{ color: '#6B7280', fontSize: '13px', margin: 0 }}>
+            {matches.filter(m => reserveringen[m.id]?.status !== 'gereserveerd').length} of {matches.length} {matches.length === 1 ? 'match has' : 'matches have'} no court reservation yet.
+          </p>
+        )}
 
         {matches.map(match => (
           <MatchFormulier
@@ -363,7 +393,18 @@ export default function RondeUitslagPage() {
             melding={meldingen[match.id]}
             onOpslaan={invoer => slaUitkomstOp(match, invoer)}
             onInvallerGewijzigd={laadData}
-          />
+          >
+            <BaanReservering
+              wedstrijdId={params.id as string}
+              groepId={match.id}
+              reservering={reserveringen[match.id] ?? null}
+              locaties={locaties}
+              alleenLezen={isDemo || ronde?.status === 'Afgesloten'}
+              rondeStart={ronde?.start_datum ?? null}
+              rondeEind={ronde?.eind_datum ?? null}
+              onGewijzigd={r => setReserveringen(huidig => ({ ...huidig, [match.id]: r }))}
+            />
+          </MatchFormulier>
         ))}
       </div>
 
@@ -388,7 +429,7 @@ function opgeslagenForfait(match: MatchInfo, standaard: number) {
   return standaard
 }
 
-function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd }: {
+function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd, children }: {
   match: MatchInfo
   forfaitGames: number
   totaalGames: number | null
@@ -398,6 +439,7 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
   melding?: { ok: boolean; tekst: string }
   onOpslaan: (invoer: UitkomstInvoer) => void
   onInvallerGewijzigd: () => Promise<void>
+  children?: React.ReactNode
 }) {
   const opgeslagenUitkomst: Uitkomst = isUitkomst(match.status) ? match.status : 'gespeeld'
   const gespeeld = opgeslagenUitkomst === 'gespeeld'
@@ -493,13 +535,17 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
             </div>
 
             {uitkomst === 'gespeeld' && (
-              <div style={rij}>
+              // Row stays a row and the two score fields stay side by side on narrow screens:
+              // responsive.css makes form inputs width 100% !important, so maxWidth caps them at 80px there.
+              <div style={{ ...rij, flexDirection: 'row' }}>
                 <label style={tekstStijl} htmlFor={`g1-${match.id}`}>Games team 1</label>
-                <input id={`g1-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g1} onChange={e => wijzigScore('g1', e.target.value)}
-                  readOnly={!bewerkbaar} disabled={uitgeschakeld} style={inputStyle} />
-                <span style={{ color: '#9CA3AF', fontWeight: 700 }}>-</span>
-                <input id={`g2-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g2} onChange={e => wijzigScore('g2', e.target.value)}
-                  readOnly={!bewerkbaar} disabled={uitgeschakeld} style={inputStyle} />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'nowrap' }}>
+                  <input id={`g1-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g1} onChange={e => wijzigScore('g1', e.target.value)}
+                    readOnly={!bewerkbaar} disabled={uitgeschakeld} style={{ ...inputStyle, maxWidth: '80px', flexShrink: 0 }} />
+                  <span style={{ color: '#9CA3AF', fontWeight: 700 }}>-</span>
+                  <input id={`g2-${match.id}`} type="number" inputMode="numeric" min={0} max={MAX_GAMES} step={1} value={g2} onChange={e => wijzigScore('g2', e.target.value)}
+                    readOnly={!bewerkbaar} disabled={uitgeschakeld} style={{ ...inputStyle, maxWidth: '80px', flexShrink: 0 }} />
+                </span>
                 <label style={tekstStijl} htmlFor={`g2-${match.id}`}>Games team 2</label>
               </div>
             )}
@@ -556,6 +602,7 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
         {melding && (
           <p style={{ color: melding.ok ? '#166534' : '#DC2626', fontSize: '13px', fontWeight: 600, margin: '10px 0 0 0' }} role="status">{melding.tekst}</p>
         )}
+        {children}
       </div>
     </div>
   )

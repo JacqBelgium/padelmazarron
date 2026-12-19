@@ -20,7 +20,8 @@ export async function isIngelogd(): Promise<boolean> {
 }
 
 // Same checks as requireWedstrijdAccess, but returns the reason so a route can choose its own response.
-export async function wedstrijdToegang(wedstrijdId: string): Promise<{ ok: true } | { ok: false; reden: ToegangReden }> {
+// With lezen: true a demo user is allowed (read only); the organization check still applies.
+export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: { lezen?: boolean } = {}): Promise<{ ok: true } | { ok: false; reden: ToegangReden }> {
   const supabase = createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -33,7 +34,7 @@ export async function wedstrijdToegang(wedstrijdId: string): Promise<{ ok: true 
     .maybeSingle()
 
   if (!gebruiker) return { ok: false, reden: 'geen_gebruiker' }
-  if (gebruiker.is_demo) return { ok: false, reden: 'demo' }
+  if (gebruiker.is_demo && !lezen) return { ok: false, reden: 'demo' }
 
   const admin = createAdmin(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -55,8 +56,8 @@ export async function wedstrijdToegang(wedstrijdId: string): Promise<{ ok: true 
   return { ok: true }
 }
 
-export async function requireWedstrijdAccess(wedstrijdId: string): Promise<ToegangResultaat> {
-  const toegang = await wedstrijdToegang(wedstrijdId)
+export async function requireWedstrijdAccess(wedstrijdId: string, opties: { lezen?: boolean } = {}): Promise<ToegangResultaat> {
+  const toegang = await wedstrijdToegang(wedstrijdId, opties)
   if (toegang.ok) return { ok: true }
   switch (toegang.reden) {
     case 'niet_ingelogd': return weiger('Not logged in.', 401)

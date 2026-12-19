@@ -9,6 +9,8 @@ import { useDemo } from '@/lib/useDemo'
 import Bevestiging from '@/components/Bevestiging'
 import { CompetitieNaam } from '@/components/TestBadge'
 import { captainTekst, heeftUitkomst,invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
+import type { Baanreservering } from '@/lib/baanreservering'
+import { reserveringTekst } from '@/lib/reservering-weergave'
 
 interface RondeInfo {
   id: string; ronde_nummer: number; status: string
@@ -25,6 +27,8 @@ export default function SchemaOverzichtPage() {
   // Round whose reminder confirmation is open.
   const [herinneringVoor, setHerinneringVoor] = useState<string | null>(null)
   const [laadFout, setLaadFout] = useState('')
+  // Active court reservations per match (groep id); read only on this page.
+  const [reserveringen, setReserveringen] = useState<Record<string, Baanreservering>>({})
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor } = useTenantContext()
@@ -37,7 +41,20 @@ export default function SchemaOverzichtPage() {
     return kanUitslagenInvoeren(status, isDemo) ? 'Enter results →' : 'View results →'
   }
 
-  useEffect(() => { laadSchema() }, [])
+  useEffect(() => { laadSchema(); laadReserveringen() }, [])
+
+  async function laadReserveringen() {
+    try {
+      const response = await fetch(`/api/wedstrijden/${wedstrijdId}/reserveringen`, { cache: 'no-store' })
+      if (!response.ok) return
+      const data = await response.json()
+      const perGroep: Record<string, Baanreservering> = {}
+      for (const r of (Array.isArray(data.reserveringen) ? data.reserveringen : []) as Baanreservering[]) {
+        if (r.status === 'gereserveerd') perGroep[r.groep_id] = r
+      }
+      setReserveringen(perGroep)
+    } catch { /* without reservations the schedule shows no court lines */ }
+  }
 
   async function laadSchema() {
     const { data: wedstrijd } = await supabase.from('wedstrijden').select('naam').eq('id', wedstrijdId).maybeSingle()
@@ -158,6 +175,9 @@ export default function SchemaOverzichtPage() {
                     {teamsTekst(match)}
                     {captainTekst(match) && (
                       <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(match)}</span>
+                    )}
+                    {reserveringen[match.id] && (
+                      <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>Reservation: {reserveringTekst(reserveringen[match.id])}</span>
                     )}
                     {match.invallers.length > 0 && (
                       <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{invallersTekst(match)}</span>

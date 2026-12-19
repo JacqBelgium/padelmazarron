@@ -52,6 +52,20 @@ export async function GET(request: NextRequest) {
     .in('ronde_id', rondeIds)
     .order('baan_nummer')
 
+  // Court reservations: only active ones ('gereserveerd'), and only date, start time, place and court.
+  // groep_id is selected to link a reservation to its match and is not returned. Never price, booking
+  // link, notes, location id or who filled it in.
+  const groepIds = ((groepenData ?? []) as { id: string }[]).map(g => g.id)
+  const { data: reserveringenData } = groepIds.length === 0 ? { data: [] } : await admin
+    .from('baanreserveringen')
+    .select('groep_id, datum, starttijd, plaats, baan')
+    .in('groep_id', groepIds)
+    .eq('status', 'gereserveerd')
+  const reserveringPerGroep = new Map<string, { datum: string; starttijd: string; plaats: string; baan: string | null }>()
+  for (const r of (reserveringenData ?? []) as { groep_id: string; datum: string; starttijd: string; plaats: string; baan: string | null }[]) {
+    reserveringPerGroep.set(r.groep_id, { datum: r.datum, starttijd: r.starttijd, plaats: r.plaats, baan: r.baan ?? null })
+  }
+
   const korteNamen = await korteAchternamenVoorWedstrijd(admin, wedstrijd_id)
   const voornamen = new Map<string, string>()
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -84,6 +98,7 @@ export async function GET(request: NextRequest) {
           team1: set ? [speler(set.team1_speler1_id), speler(set.team1_speler2_id)] : [],
           team2: set ? [speler(set.team2_speler1_id), speler(set.team2_speler2_id)] : [],
           uitkomst: publiekeUitkomst(g.status),
+          reservering: reserveringPerGroep.get(g.id) ?? null,
         }
       })
     return {

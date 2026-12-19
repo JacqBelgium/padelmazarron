@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { periode, rondeStatusLabel, uitkomstKort } from '@/lib/ronde-weergave'
+import { reserveringTekst, type ReserveringKern } from '@/lib/reservering-weergave'
 
 interface TeamSpeler {
   naam: string
@@ -14,6 +15,7 @@ interface GroepInfo {
   team1?: TeamSpeler[]
   team2?: TeamSpeler[]
   uitkomst?: string | null
+  reservering?: ReserveringKern | null
 }
 
 interface RondeInfo {
@@ -44,10 +46,14 @@ function captainTekst(groep: GroepInfo) {
   return captain ? `Captain: ${captain.naam}` : null
 }
 
-// Teams with the captain on a second line, for the PDF cell.
+// 'Reservation: <date>, <time> · <place> · <court>' for an active reservation, or null.
+function baanTekstVan(groep: GroepInfo) {
+  return groep.reservering ? `Reservation: ${reserveringTekst(groep.reservering)}` : null
+}
+
+// Teams with the captain and the court reservation on their own lines, for the PDF cell.
 function teamsCelPdf(groep: GroepInfo) {
-  const captain = captainTekst(groep)
-  return captain ? `${teamsTekst(groep)}\n${captain}` : teamsTekst(groep)
+  return [teamsTekst(groep), captainTekst(groep), baanTekstVan(groep)].filter(Boolean).join('\n')
 }
 
 export default function PubliekSchemaPage({ params }: { params: { id: string } }) {
@@ -80,7 +86,8 @@ export default function PubliekSchemaPage({ params }: { params: { id: string } }
     doc.text(`Generated on ${new Date().toLocaleDateString('nl-BE')}`, 14, 38)
     let y = 48
     for (const ronde of rondes) {
-      if (y > 250) { doc.addPage(); y = 20 }
+      // Room for the round heading, the table header and one row of up to four lines.
+      if (y > 240) { doc.addPage(); y = 20 }
       doc.setFontSize(11)
       doc.setTextColor(31, 92, 153)
       doc.text(`Round ${ronde.ronde}  ·  ${periode(ronde.start_datum, ronde.eind_datum)}  ·  ${rondeStatusLabel(ronde.status)}`, 14, y)
@@ -189,6 +196,9 @@ export default function PubliekSchemaPage({ params }: { params: { id: string } }
                   {teamsTekst(groep)}
                   {captainTekst(groep) && (
                     <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(groep)}</span>
+                  )}
+                  {baanTekstVan(groep) && (
+                    <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{baanTekstVan(groep)}</span>
                   )}
                 </span>
                 <span style={{ fontSize: '12px', fontWeight: 600, color: '#6B7280', whiteSpace: 'nowrap' }}>
