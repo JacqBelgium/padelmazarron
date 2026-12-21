@@ -112,6 +112,13 @@ export interface GdprLog {
   notitie: string | null; created_at: string
 }
 
+// Who last changed a baanreserveringen row; a trigger copies these to baanreservering_historiek.
+// Set on every write, never returned to the browser. The other columns: Baanreservering in lib/baanreservering.ts.
+export interface BaanreserveringWijziger {
+  gewijzigd_door: string | null // auth user id
+  gewijzigd_door_rol: 'beheerder' | 'captain' | null
+}
+
 // Samengestelde query types
 export interface GroepMetSpelers extends Groep {
   spelers: (GroepSpeler & { speler: Speler })[]

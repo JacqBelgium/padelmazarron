@@ -24,7 +24,7 @@ export interface Baanreservering {
   gewijzigd_op: string | null
 }
 
-// The columns returned to the admin pages. Never select '*'.
+// The columns returned to the admin pages. Never select '*', and never add gewijzigd_door or gewijzigd_door_rol.
 export const RESERVERING_KOLOMMEN =
   'id, groep_id, status, datum, starttijd, locatie_id, plaats, baan, prijs_totaal, booking_link, opmerking, ingevuld_door, gemaakt_op, gewijzigd_op'
 

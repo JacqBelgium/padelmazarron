@@ -5,11 +5,18 @@ import {
   MELDINGEN, RESERVERING_KOLOMMEN, adminClient, datumBuitenRonde, laadGroepContext, logReserveringFout,
   reserveringFout, schrijfFout, valideerReservering,
 } from '@/lib/baanreservering'
+import type { BaanreserveringWijziger } from '@/types/database'
 
 // Always run on request and never serve Supabase data from a cache.
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 export const fetchCache = 'force-no-store'
+
+// Must be part of every write: the history trigger reads these columns, so a write without them would be
+// logged under the previous editor's name.
+function wijziger(userId: string): BaanreserveringWijziger {
+  return { gewijzigd_door: userId, gewijzigd_door_rol: 'beheerder' }
+}
 
 type Params = { params: { id: string; groepId: string } }
 
@@ -77,6 +84,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
         opmerking: w.opmerking,
         ingevuld_door: 'beheerder',
         gewijzigd_op: new Date().toISOString(),
+        ...wijziger(toegang.userId),
       }, { onConflict: 'groep_id' })
       .select(RESERVERING_KOLOMMEN)
       .single()
@@ -109,7 +117,7 @@ export async function DELETE(_request: NextRequest, { params }: Params) {
 
     const { data, error } = await admin
       .from('baanreserveringen')
-      .update({ status: 'geannuleerd', gewijzigd_op: new Date().toISOString() })
+      .update({ status: 'geannuleerd', gewijzigd_op: new Date().toISOString(), ...wijziger(toegang.userId) })
       .eq('groep_id', context.ctx.groepId)
       .select(RESERVERING_KOLOMMEN)
       .maybeSingle()

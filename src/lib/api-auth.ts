@@ -2,8 +2,9 @@ import { createClient as createAdmin } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
+// userId: the auth id (auth.users.id) of the logged-in user. Server side only.
 export type ToegangResultaat =
-  | { ok: true }
+  | { ok: true; userId: string }
   | { ok: false; response: NextResponse }
 
 function weiger(fout: string, status: number): ToegangResultaat {
@@ -21,7 +22,7 @@ export async function isIngelogd(): Promise<boolean> {
 
 // Same checks as requireWedstrijdAccess, but returns the reason so a route can choose its own response.
 // With lezen: true a demo user is allowed (read only); the organization check still applies.
-export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: { lezen?: boolean } = {}): Promise<{ ok: true } | { ok: false; reden: ToegangReden }> {
+export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: { lezen?: boolean } = {}): Promise<{ ok: true; userId: string } | { ok: false; reden: ToegangReden }> {
   const supabase = createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -53,12 +54,12 @@ export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: {
     return { ok: false, reden: 'andere_club' }
   }
 
-  return { ok: true }
+  return { ok: true, userId: user.id }
 }
 
 export async function requireWedstrijdAccess(wedstrijdId: string, opties: { lezen?: boolean } = {}): Promise<ToegangResultaat> {
   const toegang = await wedstrijdToegang(wedstrijdId, opties)
-  if (toegang.ok) return { ok: true }
+  if (toegang.ok) return { ok: true, userId: toegang.userId }
   switch (toegang.reden) {
     case 'niet_ingelogd': return weiger('Not logged in.', 401)
     case 'demo': return weiger('Not allowed in demo mode.', 403)
