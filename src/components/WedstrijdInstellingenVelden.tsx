@@ -22,9 +22,9 @@ type Props = {
   waarden: InstellingenWaarden
   // Pages apply the change with pasVeldAan, which also handles the duration suggestions.
   onChange: <K extends keyof InstellingenWaarden>(veld: K, waarde: InstellingenWaarden[K]) => void
-  // All settings except the name and the public missed-rounds checkbox (read-only after the start and in demo).
+  // All settings except the name, the public missed-rounds checkbox and the group chat link (read-only after the start and in demo).
   alleenLezen?: boolean
-  // The public missed-rounds checkbox can stay editable while the other settings are read-only.
+  // The public missed-rounds checkbox and the group chat link can stay editable while the other settings are read-only.
   publiekAlleenLezen?: boolean
   // Number of rounds that already exist; when above 0 the summary shows it instead of the computed number.
   bestaandeRondes?: number
@@ -145,6 +145,16 @@ export default function WedstrijdInstellingenVelden({ waarden, onChange, alleenL
           <input id="toon_forfaits_publiek" type="checkbox" checked={waarden.toonForfaitsPubliek} onChange={e => onChange('toonForfaitsPubliek', e.target.checked)} disabled={publiekAlleenLezen} style={{ width: '16px', height: '16px', accentColor: '#1F5C99' }} />
           Show missed rounds (F) on the public standings and PDF
         </label>
+        <div style={{ marginBottom: '20px' }}>
+          <label style={labelStyle} htmlFor="groepschat_link">Group chat link {optioneel}</label>
+          {/* No maxLength: it would silently cut off a pasted link; the validation reports a link that is too long. */}
+          <input id="groepschat_link" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="https://chat.whatsapp.com/..."
+            value={waarden.groepschatLink} onChange={e => onChange('groepschatLink', e.target.value)} aria-describedby="groepschat_link_uitleg"
+            style={{ ...inputStyle, background: publiekAlleenLezen ? '#F9FAFB' : '#ffffff' }} disabled={publiekAlleenLezen} />
+          <p id="groepschat_link_uitleg" style={{ margin: '6px 0 0 0', color: '#6B7280', fontSize: '12px', lineHeight: 1.4 }}>
+            Create the group in WhatsApp (or Telegram) yourself and paste the invite link. Only players who accepted their invitation will see it. Tip: turn on &apos;Approve new participants&apos;, allow only admins to edit group info, and pin the schedule and rules. Members of a WhatsApp group can see each other&apos;s phone numbers.
+          </p>
+        </div>
         <div>
           <label style={labelStyle} htmlFor="spelregels">Rules of play {optioneel}</label>
           <textarea id="spelregels" value={waarden.spelregels} onChange={e => onChange('spelregels', e.target.value)} rows={4} style={{ ...inputStyle, resize: 'vertical', fontFamily: 'inherit' }} disabled={alleenLezen} />

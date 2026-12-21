@@ -55,6 +55,8 @@ export interface Wedstrijd {
   games_per_wedstrijd?: number | null
   // Defaults to 'Iedereen' in the database.
   competitie_soort?: CompetitieSoort | null
+  // WhatsApp or Telegram invite link. Only for admins and confirmed participants; anon cannot read it.
+  groepschat_link?: string | null
 }
 
 export interface Deelname {

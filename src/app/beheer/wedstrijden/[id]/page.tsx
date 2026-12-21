@@ -14,7 +14,7 @@ import { competitieSoortLabel, competitieStatusLabel, geslachtLabel } from '@/li
 import { nietPassendBericht, pastBijSoort, soortVan } from '@/lib/competitie-soort'
 import { MAX_UITNODIGINGEN_PER_KEER, uitnodigingStatusLabel, type UitnodigingStatus } from '@/lib/uitnodiging-status'
 import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
-import { aantalRondesVan, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
+import { aantalRondesVan, leesGroepschatLink, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
   spelers: { voornaam: string; achternaam: string; geslacht: string; status: string; email: string | null } | null
@@ -211,11 +211,13 @@ export default function WedstrijdBeheerPage() {
     // Same rule as when creating: the name is required (no length limit there either).
     if (!naam.trim()) { setFout('Enter a competition name.'); return }
 
-    // After the start only the name and showing F publicly can change; the duration, total and forfeit
-    // games are read-only and not written.
+    // After the start only the name, showing F publicly and the group chat link can change; the duration,
+    // total and forfeit games are read-only and not written.
     if (!isConcept) {
+      const groepschat = leesGroepschatLink(instellingen.groepschatLink)
+      if ('fout' in groepschat) { setFout(groepschat.fout); return }
       setOpslaan(true)
-      const { error } = await supabase.from('wedstrijden').update({ naam, toon_forfaits_publiek: instellingen.toonForfaitsPubliek }).eq('id', id)
+      const { error } = await supabase.from('wedstrijden').update({ naam, toon_forfaits_publiek: instellingen.toonForfaitsPubliek, groepschat_link: groepschat.groepschat_link }).eq('id', id)
       if (error) setFout(`Error: ${error.message}`)
       else { setBericht('✓ Settings saved.'); await laadData() }
       setOpslaan(false)
@@ -422,7 +424,7 @@ export default function WedstrijdBeheerPage() {
         <form onSubmit={slaInstellingenOp} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <h2 style={{ color: primaryColor, fontWeight: 800, fontSize: '15px', margin: 0 }}>Settings</h2>
-            {!isConcept && <span style={{ color: '#9CA3AF', fontSize: '12px' }}>Only the name and the public missed-rounds setting can be changed after the competition has started</span>}
+            {!isConcept && <span style={{ color: '#9CA3AF', fontSize: '12px' }}>Only the name, the group chat link and the public missed-rounds setting can be changed after the competition has started</span>}
           </div>
           <WedstrijdInstellingenVelden
             waarden={instellingen}

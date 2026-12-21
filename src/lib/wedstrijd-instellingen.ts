@@ -16,6 +16,9 @@ export const FORFAIT_GAMES_MIN = 0
 export const FORFAIT_GAMES_MAX = 99
 export const TOTAAL_GAMES_MIN = 1
 export const TOTAAL_GAMES_MAX = 99
+// Group chat invite link: same rule as the check constraint on wedstrijden.groepschat_link.
+export const GROEPSCHAT_LINK_MAX = 200
+const GROEPSCHAT_LINK_PATROON = /^https:\/\/(chat\.whatsapp\.com|t\.me)\/[A-Za-z0-9_+/?=&%.-]+$/
 
 // Match duration choices and the totals they suggest. The forfeit suggestion is half of the total.
 export const SPEELDUUR_KEUZES = [60, 90] as const
@@ -41,6 +44,8 @@ export type InstellingenWaarden = {
   forfaitGames: string
   // Show missed rounds (F) on the public standings and PDF. Editable at any time.
   toonForfaitsPubliek: boolean
+  // WhatsApp or Telegram invite link; '' = none. Editable at any time. Never shown on public pages.
+  groepschatLink: string
   // Men / Women / Everyone. Only editable while the competition is a draft.
   competitieSoort: CompetitieSoort
   // Not form fields:
@@ -62,6 +67,7 @@ export type InstellingenPayload = {
   games_per_wedstrijd?: number
   forfait_games: number
   toon_forfaits_publiek: boolean
+  groepschat_link: string | null
   competitie_soort: CompetitieSoort
 }
 
@@ -76,6 +82,7 @@ export const legeInstellingen: InstellingenWaarden = {
   gamesPerWedstrijd: String(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR]),
   forfaitGames: String(voorgesteldForfait(TOTAAL_VOOR_SPEELDUUR[STANDAARD_SPEELDUUR])),
   toonForfaitsPubliek: false,
+  groepschatLink: '',
   competitieSoort: STANDAARD_COMPETITIE_SOORT,
   opgeslagenSpeelduur: '',
   legacy: false,
@@ -110,6 +117,7 @@ type WedstrijdInstellingenBron = {
   games_per_wedstrijd?: number | null
   forfait_games?: number | null
   toon_forfaits_publiek?: boolean | null
+  groepschat_link?: string | null
   competitie_soort?: string | null
 }
 
@@ -127,6 +135,7 @@ export function waardenUitWedstrijd(w: WedstrijdInstellingenBron): InstellingenW
     gamesPerWedstrijd: totaal === null ? '' : String(totaal),
     forfaitGames: String(forfait),
     toonForfaitsPubliek: w.toon_forfaits_publiek === true,
+    groepschatLink: w.groepschat_link ?? '',
     competitieSoort: soortVan(w),
     opgeslagenSpeelduur: speelduur,
     legacy: totaal === null,
@@ -148,6 +157,16 @@ export function leesForfaitGames(waarde: string): { forfait_games: number } | { 
   if (!Number.isInteger(games) || games < FORFAIT_GAMES_MIN || games > FORFAIT_GAMES_MAX)
     return { fout: `Forfait games must be a whole number from ${FORFAIT_GAMES_MIN} to ${FORFAIT_GAMES_MAX}.` }
   return { forfait_games: games }
+}
+
+// Group chat link: trimmed, empty becomes null. Shared by naarPayload and the save after the start.
+export function leesGroepschatLink(waarde: string): { groepschat_link: string | null } | { fout: string } {
+  const link = waarde.trim()
+  if (!link) return { groepschat_link: null }
+  if (link.length > GROEPSCHAT_LINK_MAX) return { fout: `Group chat link can be at most ${GROEPSCHAT_LINK_MAX} characters.` }
+  if (!GROEPSCHAT_LINK_PATROON.test(link))
+    return { fout: 'Group chat link must be a WhatsApp or Telegram invite link that starts with https://chat.whatsapp.com/ or https://t.me/.' }
+  return { groepschat_link: link }
 }
 
 // Number of rounds actually played: the entered value, or participants minus one when empty.
@@ -214,6 +233,9 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
 
   if (!isCompetitieSoort(waarden.competitieSoort)) return { fout: 'Choose who can take part: Men, Women or Everyone.' }
 
+  const groepschat = leesGroepschatLink(waarden.groepschatLink)
+  if ('fout' in groepschat) return groepschat
+
   const einddatum = berekenEinddatum(waarden)
   if (!einddatum) return { fout: 'Could not compute the end date.' }
 
@@ -229,6 +251,7 @@ export function naarPayload(waarden: InstellingenWaarden): { payload: Instelling
       ...(totaal !== null ? { games_per_wedstrijd: totaal } : {}),
       forfait_games: forfait.forfait_games,
       toon_forfaits_publiek: waarden.toonForfaitsPubliek,
+      groepschat_link: groepschat.groepschat_link,
       competitie_soort: waarden.competitieSoort,
     },
   }
