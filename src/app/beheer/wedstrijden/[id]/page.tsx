@@ -14,6 +14,7 @@ import { competitieSoortLabel, competitieStatusLabel, geslachtLabel } from '@/li
 import { nietPassendBericht, pastBijSoort, soortVan } from '@/lib/competitie-soort'
 import { MAX_UITNODIGINGEN_PER_KEER, uitnodigingStatusLabel, type UitnodigingStatus } from '@/lib/uitnodiging-status'
 import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
+import { laadOpenProblemen, problemenTekst, type OpenProbleem } from '@/lib/problemen-weergave'
 import { aantalRondesVan, leesGroepschatLink, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
@@ -50,13 +51,18 @@ export default function WedstrijdBeheerPage() {
   const [heeftUitslagen, setHeeftUitslagen] = useState(false)
   // Open inline confirmation: start the competition or regenerate the schedule.
   const [vraag, setVraag] = useState<'start' | 'regenereer' | null>(null)
+  // Open court problems of this competition, by round and match; for the 'Action needed' tile.
+  const [problemen, setProblemen] = useState<OpenProbleem[]>([])
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
   const id = params.id as string
 
-  useEffect(() => { laadData(); laadUitnodigingen(); laadNiveauStatus() }, [])
+  useEffect(() => {
+    laadData(); laadUitnodigingen(); laadNiveauStatus()
+    laadOpenProblemen(id).then(open => { if (open) setProblemen(open) })
+  }, [])
 
   // Level known or unknown per player, from a server route (service role); on any error no label is shown.
   async function laadNiveauStatus() {
@@ -401,6 +407,17 @@ export default function WedstrijdBeheerPage() {
             </div>
           ))}
         </div>
+
+        {problemen.length > 0 && (
+          // Admin page only: links to the first round with an open court problem (the list is sorted by round).
+          <a href={`/beheer/wedstrijden/${id}/rondes/${problemen[0].ronde_id}`}
+            style={{ display: 'block', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '16px 20px', marginBottom: '24px', textDecoration: 'none' }}>
+            <span style={{ display: 'block', color: '#B91C1C', fontWeight: 800, fontSize: '15px' }}>Action needed: {problemen.length}</span>
+            <span style={{ display: 'block', color: '#7F1D1D', fontSize: '13px', marginTop: '2px' }}>
+              {problemenTekst(problemen.length)}. Open Round {problemen[0].ronde_nummer} →
+            </span>
+          </a>
+        )}
 
         {wedstrijd.status === 'Actief' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px', marginBottom: '24px' }}>

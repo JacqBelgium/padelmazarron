@@ -73,6 +73,7 @@ export interface Ronde {
 
 export interface Groep {
   id: string; ronde_id: string; baan_nummer: number; created_at: string
+  captain_speler_id?: string | null
 }
 
 export interface GroepSpeler {
@@ -117,6 +118,30 @@ export interface GdprLog {
 export interface BaanreserveringWijziger {
   gewijzigd_door: string | null // auth user id
   gewijzigd_door_rol: 'beheerder' | 'captain' | null
+}
+
+// A court problem reported by the captain (home app). One open problem per match. Service role only.
+// gewijzigd_door / gewijzigd_door_rol: set on every write, read by the history trigger, never returned.
+export interface BaanProbleem {
+  id: string; wedstrijd_id: string; groep_id: string
+  reden: 'baan_niet_gevonden' | 'geen_captain_meer' | 'spelers_reageren_niet'
+  opmerking: string | null
+  status: 'open' | 'opgelost'
+  gemeld_door_speler_id: string | null
+  aantal_meldingen: number
+  gemeld_op: string; bijgewerkt_op: string
+  laatste_mail_op: string | null; opgelost_op: string | null
+  gewijzigd_door: string | null // auth user id
+  gewijzigd_door_rol: 'beheerder' | 'captain' | null
+}
+
+// One change of the captain of a match, written by public.wijzig_captain. Service role only.
+export interface CaptainWijziging {
+  id: number; wedstrijd_id: string; groep_id: string
+  oud_speler_id: string | null; nieuw_speler_id: string
+  door: string | null // auth user id
+  door_rol: 'beheerder' | 'captain'
+  op: string
 }
 
 // Samengestelde query types

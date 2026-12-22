@@ -12,15 +12,18 @@ import { competitieStatusLabel } from '@/lib/labels'
 import { CompetitieNaam } from '@/components/TestBadge'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
+import { laadProbleemAantallen, problemenTekst } from '@/lib/problemen-weergave'
 
 export default function WedstrijdenPage() {
   const [wedstrijden, setWedstrijden] = useState<WedstrijdMetRondes[]>([])
   const [laden, setLaden] = useState(true)
+  // Open court problems per competition of this organization (one request for the whole list).
+  const [problemen, setProblemen] = useState<Record<string, number>>({})
   const supabase = createClient()
   const { primaryColor, secondaryColor, naam: organisatieNaam } = useTenantContext()
   const { isDemo } = useDemo()
 
-  useEffect(() => { laadWedstrijden() }, [])
+  useEffect(() => { laadWedstrijden(); laadProbleemAantallen().then(setProblemen) }, [])
 
   async function laadWedstrijden() {
     try {
@@ -106,14 +109,19 @@ export default function WedstrijdenPage() {
             {wedstrijden.map(w => {
               const s = statusKleur(w.status)
               return (
-                <div key={w.id} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
+                <div key={w.id} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '24px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ minWidth: 0 }}>
                     <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '16px', margin: '0 0 6px 0' }}><CompetitieNaam naam={w.naam} /></h3>
                     <p style={{ color: '#9CA3AF', fontSize: '13px', margin: 0 }}>
                       {w.datum_van} · {aantalRondesVan(w, w.rondes?.[0]?.count ?? 0)} rounds · {w.max_deelnemers} participants
                     </p>
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '16px' }}>
+                    {problemen[w.id] > 0 && (
+                      <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>
+                        {problemenTekst(problemen[w.id])}
+                      </span>
+                    )}
                     <span style={{ background: s.bg, color: s.color, padding: '4px 12px', borderRadius: '20px', fontSize: '12px', fontWeight: 600 }}>
                       {competitieStatusLabel(w.status)}
                     </span>

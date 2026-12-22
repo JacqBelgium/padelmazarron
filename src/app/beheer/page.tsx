@@ -5,10 +5,13 @@ import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
+import { laadProbleemAantallen, problemenTekst } from '@/lib/problemen-weergave'
 
 export default function BeheerPage() {
   const [actieveWedstrijdId, setActieveWedstrijdId] = useState<string | null>(null)
   const [laden, setLaden] = useState(true)
+  // Competitions of this organization with open court problems: name and number. Empty: no card.
+  const [actieNodig, setActieNodig] = useState<{ id: string; naam: string; aantal: number }[]>([])
   const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
   const { primaryColor, secondaryColor, naam, laden: tenantLaden } = useTenantContext()
@@ -39,6 +42,20 @@ export default function BeheerPage() {
             .maybeSingle()
 
           setActieveWedstrijdId(wedstrijd?.id ?? null)
+
+          const aantallen = await laadProbleemAantallen()
+          const ids = Object.keys(aantallen)
+          if (ids.length > 0) {
+            const { data: namen } = await supabase
+              .from('wedstrijden')
+              .select('id, naam')
+              .eq('club_id', gebruiker.club_id)
+              .in('id', ids)
+            setActieNodig((namen ?? [])
+              .map(w => ({ id: w.id as string, naam: (w.naam as string | null) ?? 'Competition', aantal: aantallen[w.id as string] ?? 0 }))
+              .filter(w => w.aantal > 0)
+              .sort((a, b) => b.aantal - a.aantal || a.naam.localeCompare(b.naam)))
+          }
         } else {
           setActieveWedstrijdId(null)
         }
@@ -92,6 +109,21 @@ export default function BeheerPage() {
 
       {/* Cards */}
       <div style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 32px' }}>
+        {actieNodig.length > 0 && (
+          <div className="actie-nodig-kaart" style={{ background: '#ffffff', border: '1px solid #FECACA', borderRadius: '12px', padding: '20px 24px', marginBottom: '20px' }}>
+            <h2 style={{ color: '#B91C1C', fontWeight: 800, fontSize: '16px', margin: '0 0 10px 0' }}>Action needed</h2>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {actieNodig.map(w => (
+                <li key={w.id}>
+                  <a href={`/beheer/wedstrijden/${w.id}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', textDecoration: 'none', color: primaryColor, fontWeight: 700, fontSize: '14px' }}>
+                    <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{w.naam}</span>
+                    <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '2px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>{problemenTekst(w.aantal)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '20px' }}>
 
           <a href="/beheer/spelers" style={{ textDecoration: 'none' }}>

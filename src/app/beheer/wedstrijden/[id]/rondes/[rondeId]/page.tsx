@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useParams } from 'next/navigation'
 import { useDemo } from '@/lib/useDemo'
@@ -13,6 +13,8 @@ import Bevestiging from '@/components/Bevestiging'
 import { CompetitieNaam } from '@/components/TestBadge'
 import BaanReservering, { type LocatieKeuze } from '@/components/BaanReservering'
 import type { Baanreservering } from '@/lib/baanreservering'
+import ActieNodig, { CaptainLink, MatchActies, captainVastVan, heeftEigenCaptainKnop, type CaptainStatus } from '@/components/ActieNodig'
+import { laadCaptainKeuze, laadOpenProblemen, type OpenProbleem } from '@/lib/problemen-weergave'
 
 interface RondeInfo { id: string; wedstrijd_id: string; ronde_nummer: number; status: string; start_datum: string | null; eind_datum: string | null }
 interface VolgendeRonde { id: string; status: string; heeftUitslagen: boolean }
@@ -51,13 +53,41 @@ export default function RondeUitslagPage() {
   // Court reservations per match (groep id) and the organization's locations for the reservation form.
   const [reserveringen, setReserveringen] = useState<Record<string, Baanreservering>>({})
   const [locaties, setLocaties] = useState<LocatieKeuze[]>([])
+  // Open court problems of this round per match (groep id), and whether each match's captain is absent or replaced.
+  const [problemen, setProblemen] = useState<Record<string, OpenProbleem>>({})
+  const [captainStatus, setCaptainStatus] = useState<Record<string, CaptainStatus>>({})
+  // The match (groep id) whose captain picker is open, or null; opened from the Captain line or a problem block.
+  const [captainKiezen, setCaptainKiezen] = useState<string | null>(null)
+  const [wedstrijdStatus, setWedstrijdStatus] = useState<string | null>(null)
+  // Only the latest captain status load may set the state.
+  const captainVerzoek = useRef(0)
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor } = useTenantContext()
   const { isDemo } = useDemo()
   const rondeId = params.rondeId as string
 
-  useEffect(() => { laadData(); laadInvoerder(); laadReserveringen(); laadLocaties() }, [])
+  useEffect(() => { laadData(); laadInvoerder(); laadReserveringen(); laadLocaties(); laadProblemen() }, [])
+
+  async function laadProblemen() {
+    const open = await laadOpenProblemen(params.id as string)
+    if (!open) return // the match blocks then show no problems; the actions report their own errors
+    const perGroep: Record<string, OpenProbleem> = {}
+    for (const p of open) if (p.ronde_id === rondeId) perGroep[p.groep_id] = p
+    setProblemen(perGroep)
+  }
+
+  // One small request per match; a match whose status could not be loaded shows no captain hint.
+  async function laadCaptainStatussen(lijst: MatchInfo[]) {
+    const verzoek = ++captainVerzoek.current
+    const keuzes = await Promise.all(lijst.map(m => laadCaptainKeuze(params.id as string, m.id)))
+    const perGroep: Record<string, CaptainStatus> = {}
+    lijst.forEach((m, i) => {
+      const k = keuzes[i]
+      if (k) perGroep[m.id] = { afwezig: k.captain_afwezig, heeftInvaller: k.captain_heeft_invaller }
+    })
+    if (verzoek === captainVerzoek.current) setCaptainStatus(perGroep)
+  }
 
   async function laadReserveringen() {
     try {
@@ -82,7 +112,7 @@ export default function RondeUitslagPage() {
   async function laadData() {
     const { data: rondeData, error } = await supabase
       .from('rondes')
-      .select('id, wedstrijd_id, ronde_nummer, status, start_datum, eind_datum, wedstrijden(naam, forfait_games, games_per_wedstrijd)')
+      .select('id, wedstrijd_id, ronde_nummer, status, start_datum, eind_datum, wedstrijden(naam, status, forfait_games, games_per_wedstrijd)')
       .eq('id', rondeId)
       .single()
     if (error || !rondeData) { setLaadFout('Could not load this round.'); setLaden(false); return }
@@ -91,11 +121,13 @@ export default function RondeUitslagPage() {
     const wedstrijd: any = Array.isArray(rondeData.wedstrijden) ? rondeData.wedstrijden[0] : rondeData.wedstrijden
     setForfaitGames(wedstrijd?.forfait_games ?? STANDAARD_FORFAIT_GAMES)
     setWedstrijdNaam(wedstrijd?.naam ?? '')
+    setWedstrijdStatus(wedstrijd?.status ?? null)
     setTotaalGames(typeof wedstrijd?.games_per_wedstrijd === 'number' ? wedstrijd.games_per_wedstrijd : null)
     setRonde(rondeData)
     const { matches: geladen, fout } = await laadMatches(supabase, [rondeId])
     if (fout) setLaadFout('Could not load the matches.')
     setMatches(geladen)
+    void laadCaptainStatussen(geladen)
     setVolgende(await laadVolgendeRonde(rondeData))
     setLaden(false)
   }
@@ -374,13 +406,18 @@ export default function RondeUitslagPage() {
         {bewerkbaar && (
           <p style={{ color: '#6B7280', fontSize: '13px', margin: 0 }}>To clear a result, choose Played, empty both fields and save.</p>
         )}
-        {matches.length > 0 && (
-          <p style={{ color: '#6B7280', fontSize: '13px', margin: 0 }}>
-            {matches.filter(m => reserveringen[m.id]?.status !== 'gereserveerd').length} of {matches.length} {matches.length === 1 ? 'match has' : 'matches have'} no court reservation yet.
-          </p>
-        )}
+        <ActieNodig
+          aantalMatches={matches.length}
+          zonderReservering={matches.filter(m => reserveringen[m.id]?.status !== 'gereserveerd').length}
+          aantalProblemen={matches.filter(m => problemen[m.id]).length}
+        />
 
-        {matches.map(match => (
+        {matches.map(match => {
+          const captainVast = captainVastVan(wedstrijdStatus, ronde?.status, heeftUitkomst(match))
+          const probleem = problemen[match.id] ?? null
+          const status = captainStatus[match.id] ?? null
+          const kiezen = captainKiezen === match.id
+          return (
           <MatchFormulier
             // Remount when the stored result changes, so the inputs show the saved values.
             key={`${match.id}:${match.status ?? ''}:${match.afwezig_speler_id ?? ''}:${match.uitslag?.games_team1 ?? ''}:${match.uitslag?.games_team2 ?? ''}:${match.invallers.map(i => i.speler_id).join(',')}`}
@@ -393,6 +430,9 @@ export default function RondeUitslagPage() {
             melding={meldingen[match.id]}
             onOpslaan={invoer => slaUitkomstOp(match, invoer)}
             onInvallerGewijzigd={laadData}
+            captainActie={!kiezen && !heeftEigenCaptainKnop(probleem, status, captainVast) && (
+              <CaptainLink alleenLezen={isDemo} captainVast={captainVast} onKlik={() => setCaptainKiezen(match.id)} />
+            )}
           >
             <BaanReservering
               wedstrijdId={params.id as string}
@@ -404,8 +444,20 @@ export default function RondeUitslagPage() {
               rondeEind={ronde?.eind_datum ?? null}
               onGewijzigd={r => setReserveringen(huidig => ({ ...huidig, [match.id]: r }))}
             />
+            <MatchActies
+              wedstrijdId={params.id as string}
+              groepId={match.id}
+              probleem={probleem}
+              captainStatus={status}
+              alleenLezen={isDemo}
+              captainVast={captainVast}
+              kiezen={kiezen}
+              onKiezen={open => setCaptainKiezen(open ? match.id : null)}
+              onGewijzigd={async () => { await Promise.all([laadData(), laadProblemen()]) }}
+            />
           </MatchFormulier>
-        ))}
+          )
+        })}
       </div>
 
     </div>
@@ -429,7 +481,7 @@ function opgeslagenForfait(match: MatchInfo, standaard: number) {
   return standaard
 }
 
-function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd, children }: {
+function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd, captainActie, children }: {
   match: MatchInfo
   forfaitGames: number
   totaalGames: number | null
@@ -439,6 +491,8 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
   melding?: { ok: boolean; tekst: string }
   onOpslaan: (invoer: UitkomstInvoer) => void
   onInvallerGewijzigd: () => Promise<void>
+  // Shown next to the Captain line: the 'Change captain' link, when no other block offers it.
+  captainActie?: React.ReactNode
   children?: React.ReactNode
 }) {
   const opgeslagenUitkomst: Uitkomst = isUitkomst(match.status) ? match.status : 'gespeeld'
@@ -515,8 +569,11 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
       <div style={{ padding: '14px 20px' }}>
         <p style={{ fontSize: '14px', color: '#374151', margin: '0 0 12px 0' }}>
           {teamsTekst(match)}
-          {captainTekst(match) && (
-            <span style={{ display: 'block', fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>{captainTekst(match)}</span>
+          {(captainTekst(match) || captainActie) && (
+            <span className="captain-regel" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '2px 12px', fontSize: '12px', color: '#6B7280', marginTop: '2px', minWidth: 0 }}>
+              {captainTekst(match) && <span style={{ overflowWrap: 'anywhere' }}>{captainTekst(match)}</span>}
+              {captainActie}
+            </span>
           )}
         </p>
         <InvallerBeheer match={match} magToewijzen={magInvallerToewijzen} magVerwijderen={magInvallerVerwijderen} onGewijzigd={onInvallerGewijzigd} />

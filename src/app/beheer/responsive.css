@@ -203,3 +203,28 @@
     color: #E8C547;
   }
 }
+
+/* Court problems and captain changes (admin round page): one column, full-width buttons. */
+@media (max-width: 720px) {
+  .actie-knoppen {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+
+  .actie-knoppen > button {
+    width: 100% !important;
+    padding: 10px 16px !important;
+  }
+
+  /* The 'Change captain' link goes on its own line below 'Captain: ...'. */
+  .captain-regel {
+    flex-direction: column;
+    align-items: flex-start !important;
+  }
+
+  .match-probleem,
+  .captain-wijzigen {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}

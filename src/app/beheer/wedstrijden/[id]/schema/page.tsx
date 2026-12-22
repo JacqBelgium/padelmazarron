@@ -11,6 +11,7 @@ import { CompetitieNaam } from '@/components/TestBadge'
 import { captainTekst, heeftUitkomst,invallersTekst, kanUitslagenInvoeren, laadMatches, periode, rondeStatusLabel, teamsTekst, uitkomstTekst, type MatchInfo } from '@/lib/ronde-weergave'
 import type { Baanreservering } from '@/lib/baanreservering'
 import { reserveringTekst } from '@/lib/reservering-weergave'
+import { laadOpenProblemen, problemenTekst } from '@/lib/problemen-weergave'
 
 interface RondeInfo {
   id: string; ronde_nummer: number; status: string
@@ -29,6 +30,8 @@ export default function SchemaOverzichtPage() {
   const [laadFout, setLaadFout] = useState('')
   // Active court reservations per match (groep id); read only on this page.
   const [reserveringen, setReserveringen] = useState<Record<string, Baanreservering>>({})
+  // Matches (groep ids) with an open court problem; admin page only, never on the public schedule.
+  const [metProbleem, setMetProbleem] = useState<Set<string>>(new Set())
   const params = useParams()
   const supabase = createClient()
   const { primaryColor, secondaryColor } = useTenantContext()
@@ -41,7 +44,12 @@ export default function SchemaOverzichtPage() {
     return kanUitslagenInvoeren(status, isDemo) ? 'Enter results →' : 'View results →'
   }
 
-  useEffect(() => { laadSchema(); laadReserveringen() }, [])
+  useEffect(() => { laadSchema(); laadReserveringen(); laadProblemen() }, [])
+
+  async function laadProblemen() {
+    const open = await laadOpenProblemen(wedstrijdId)
+    if (open) setMetProbleem(new Set(open.map(p => p.groep_id)))
+  }
 
   async function laadReserveringen() {
     try {
@@ -141,6 +149,12 @@ export default function SchemaOverzichtPage() {
                 </a>
                 <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: '12px' }}>{periode(ronde.start_datum, ronde.eind_datum)}</span>
                 <span style={{ background: 'rgba(255,255,255,0.12)', color: '#ffffff', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 600 }}>{rondeStatusLabel(ronde.status)}</span>
+                {(() => {
+                  const aantal = ronde.matches.filter(m => metProbleem.has(m.id)).length
+                  return aantal > 0 && (
+                    <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '2px 10px', borderRadius: '20px', fontSize: '11px', fontWeight: 700 }}>{problemenTekst(aantal)}</span>
+                  )
+                })()}
               </div>
               {magHerinneren(ronde) && (
                 <button
@@ -170,7 +184,12 @@ export default function SchemaOverzichtPage() {
             <div>
               {ronde.matches.map((match, i) => (
                 <div key={match.id} style={{ display: 'grid', gridTemplateColumns: '90px 1fr auto', gap: '12px', padding: '12px 20px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', alignItems: 'center' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#1F5C99' }}>Match {match.baan_nummer}</span>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#1F5C99', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+                    Match {match.baan_nummer}
+                    {metProbleem.has(match.id) && (
+                      <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '1px 8px', borderRadius: '20px', fontSize: '11px', fontWeight: 700 }}>Problem</span>
+                    )}
+                  </span>
                   <span style={{ fontSize: '14px', color: '#374151' }}>
                     {teamsTekst(match)}
                     {captainTekst(match) && (
