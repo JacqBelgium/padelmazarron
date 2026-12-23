@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isIngelogd } from '@/lib/api-auth'
 import {
-  adminClient, bevestigdeDeelnemers, fout, toegangsFout, isUuid, laadMatchContext, laadNiveaus,
+  adminClient, bevestigdeDeelnemers, fout, toegangMetRol, isUuid, laadMatchContext, laadNiveausMetProfiel,
   niveauRelatie, spelersInRonde, sportVanWedstrijd,
 } from '@/lib/invallers'
+import { magNiveauZien, weergaveUit, zichtbaarNiveau } from '@/lib/niveau-deling'
 
 // Always run on request and never serve Supabase data from a cache.
 export const dynamic = 'force-dynamic'
@@ -13,10 +14,17 @@ export const fetchCache = 'force-no-store'
 const MAX_KANDIDATEN = 200
 const PAGINA = 1000
 
-interface Kandidaat { id: string; naam: string; bron: 'wachtlijst' | 'club'; niveau: 'gelijk' | 'onbekend' }
+interface Kandidaat {
+  id: string; naam: string; bron: 'wachtlijst' | 'club'; niveau: 'gelijk' | 'onbekend'
+  // Only when this candidate shares their level with the club (lib/niveau-deling.ts) and the caller is not a
+  // Super Admin; for 'gelijk' also only when the absent player's level is visible, since the number would
+  // otherwise reveal it.
+  niveau_zichtbaar?: { niveau: number; label: string }
+}
 
 // GET /api/invallers/kandidaten?groep_id=&speler_id=  (speler_id = the absent planned player)
-// Returns possible substitutes with only the level relation, never a level number.
+// Returns possible substitutes with the level relation; a level number only as described for niveau_zichtbaar.
+// The matching rules (which candidates, in which order) do not depend on consent.
 export async function GET(request: NextRequest) {
   try {
     // Logged in first, before any database lookup.
@@ -31,8 +39,8 @@ export async function GET(request: NextRequest) {
     const ctx = await laadMatchContext(admin, groepId)
     if (!ctx) return fout('niet_gevonden', 404)
 
-    const toegangFout = await toegangsFout(ctx.wedstrijdId)
-    if (toegangFout) return toegangFout
+    const toegang = await toegangMetRol(ctx.wedstrijdId)
+    if (toegang.fout) return toegang.fout
 
     if (!ctx.geplandeSpelers.includes(afwezigeId)) return fout('geen_speler_in_match', 422)
 
@@ -72,18 +80,23 @@ export async function GET(request: NextRequest) {
     // Each speler appears once: as 'wachtlijst' when on the waiting list, otherwise as 'club'.
     const toegestaan = clubSpelers.filter(s => s.id !== afwezigeId && !deelnemers.has(s.id) && !inRonde.has(s.id))
 
-    const niveaus = await laadNiveaus(admin, [afwezigeId, ...toegestaan.map(s => s.id)], sport)
-    const afwezigNiveau = niveaus.get(afwezigeId) ?? null
+    const niveaus = await laadNiveausMetProfiel(admin, [afwezigeId, ...toegestaan.map(s => s.id)], sport)
+    const afwezigNiveau = niveaus.get(afwezigeId)?.niveau ?? null
+    const weergave = await weergaveUit(admin, niveaus, { sport, clubId: ctx.clubId, magZien: magNiveauZien(toegang.rol) })
+    const afwezigeZichtbaar = zichtbaarNiveau(weergave.get(afwezigeId)) !== null
 
     const kandidaten: Kandidaat[] = []
     for (const s of toegestaan) {
-      const relatie = niveauRelatie(afwezigNiveau, niveaus.get(s.id))
+      const relatie = niveauRelatie(afwezigNiveau, niveaus.get(s.id)?.niveau)
       if (relatie === 'verschillend') continue
+      const eigen = zichtbaarNiveau(weergave.get(s.id))
+      const toon = eigen && (relatie !== 'gelijk' || afwezigeZichtbaar) ? eigen : null
       kandidaten.push({
         id: s.id,
         naam: `${s.voornaam} ${s.achternaam}`.trim(),
         bron: wachtlijstIds.has(s.id) ? 'wachtlijst' : 'club',
         niveau: relatie,
+        ...(toon ? { niveau_zichtbaar: toon } : {}),
       })
     }
 

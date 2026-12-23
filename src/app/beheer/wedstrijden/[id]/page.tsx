@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
+import NiveauBadge, { leesNiveauStatus, niveauSorteerwaarde, type NiveauStatus } from '@/components/NiveauBadge'
 import { createClient } from '@/lib/supabase/client'
 import { useParams } from 'next/navigation'
 import { useDemo } from '@/lib/useDemo'
@@ -32,7 +33,8 @@ export default function WedstrijdBeheerPage() {
   // Invitation status per email address (lower case) for this competition.
   const [uitnodigingen, setUitnodigingen] = useState<Map<string, UitnodigingStatus>>(new Map())
   // Per player: is a level known for the competition's sport? Only true/false, never the level itself.
-  const [niveauBekend, setNiveauBekend] = useState<Map<string, boolean>>(new Map())
+  const [niveaus, setNiveaus] = useState<Map<string, NiveauStatus>>(new Map())
+  const [sortering, setSortering] = useState<'naam' | 'niveau'>('naam')
   // Search in the invite list (first name, last name, email); the selection is kept while searching.
   const [zoekterm, setZoekterm] = useState('')
   // Result of the last 'Invite selected' per player.
@@ -64,14 +66,15 @@ export default function WedstrijdBeheerPage() {
     laadOpenProblemen(id).then(open => { if (open) setProblemen(open) })
   }, [])
 
-  // Level known or unknown per player, from a server route (service role); on any error no label is shown.
+  // Level per player from a server route (service role): the number only for players who share it with this club
+  // (never for a Super Admin), otherwise known or unknown. On any error no label is shown.
   async function laadNiveauStatus() {
     try {
       const response = await fetch(`/api/wedstrijden/${id}/niveaus`, { cache: 'no-store' })
       if (!response.ok) return
       const data = await response.json()
       const niveaus: Record<string, unknown> = data?.niveaus && typeof data.niveaus === 'object' ? data.niveaus : {}
-      setNiveauBekend(new Map(Object.entries(niveaus).map(([spelerId, bekend]) => [spelerId, bekend === true])))
+      setNiveaus(new Map(Object.entries(niveaus).map(([spelerId, waarde]) => [spelerId, leesNiveauStatus(waarde)])))
     } catch {
       // Leave the labels out.
     }
@@ -307,12 +310,19 @@ export default function WedstrijdBeheerPage() {
   const uitnodigbareSpelers = alleSpelers.filter(speler => !deelnemerIds.has(speler.id) && (pastBijSoort(speler.geslacht, soort) || geselecteerd.has(speler.id)))
   // Search: every word must occur in the first name, last name or email (case-insensitive, parts of words work).
   const zoekwoorden = zoekterm.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  const zichtbareSpelers = zoekwoorden.length === 0
+  const gefilterdeSpelers = zoekwoorden.length === 0
     ? uitnodigbareSpelers
     : uitnodigbareSpelers.filter(speler => {
       const tekst = `${speler.voornaam ?? ''} ${speler.achternaam ?? ''} ${speler.email ?? ''}`.toLowerCase()
       return zoekwoorden.every(woord => tekst.includes(woord))
     })
+  // By name: as loaded (last name). By level: visible levels from 1 to 9, the others at the end, each by name.
+  const zichtbareSpelers = sortering === 'naam'
+    ? gefilterdeSpelers
+    : gefilterdeSpelers
+      .map((speler, index) => ({ speler, index }))
+      .sort((a, b) => niveauSorteerwaarde(niveaus.get(a.speler.id)) - niveauSorteerwaarde(niveaus.get(b.speler.id)) || a.index - b.index)
+      .map(({ speler }) => speler)
   const deelnemersGesorteerd = deelnames
     .filter(d => d.uitnodiging_status === 'bevestigd')
     .sort((a, b) => (a.spelers?.achternaam ?? '').localeCompare(b.spelers?.achternaam ?? ''))
@@ -483,6 +493,7 @@ export default function WedstrijdBeheerPage() {
                         <span style={{ display: 'block', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
                         {d.spelers?.email && <span style={{ display: 'block', color: '#9CA3AF', fontSize: '12px', overflowWrap: 'anywhere' }}>{d.spelers.email}</span>}
                       </span>
+                      <NiveauBadge status={niveaus.get(d.speler_id)} />
                       {d.spelers?.status && d.spelers.status !== 'Actief' && <span style={{ color: '#9A3412', fontSize: '12px', fontWeight: 600 }}>Not active</span>}
                       {!pastBijSoort(d.spelers?.geslacht, soort) && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                       <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(d.spelers?.geslacht)}</span>
@@ -520,6 +531,14 @@ export default function WedstrijdBeheerPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '12px', flexWrap: 'wrap' }}>
                   <input type="search" value={zoekterm} onChange={e => setZoekterm(e.target.value)} placeholder="Search by name or email" aria-label="Search players by name or email"
                     style={{ flex: '1 1 220px', minWidth: 0, padding: '8px 12px', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '14px', background: '#ffffff', color: primaryColor }} />
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#6B7280', fontSize: '12px' }}>
+                    Sort by
+                    <select value={sortering} onChange={e => setSortering(e.target.value === 'niveau' ? 'niveau' : 'naam')}
+                      style={{ padding: '6px 8px', border: '1px solid #E5E7EB', borderRadius: '8px', fontSize: '13px', background: '#ffffff', color: primaryColor }}>
+                      <option value="naam">Name</option>
+                      <option value="niveau">Level</option>
+                    </select>
+                  </label>
                   <span style={{ color: '#6B7280', fontSize: '12px' }}>{zichtbareSpelers.length} of {uitnodigbareSpelers.length} players</span>
                 </div>
               </div>
@@ -535,7 +554,6 @@ export default function WedstrijdBeheerPage() {
                   const { label, vast } = spelerStatus(speler)
                   const uit = isDemo || vast || uitnodigen
                   const resultaat = resultaten.get(speler.id)
-                  const niveau = niveauBekend.get(speler.id)
                   // An open, waiting-list or accepted invitation can be withdrawn (the player can then be invited again).
                   // Accepted players without a participation are in this list; real participants are not (they have Remove).
                   const uitStatus = uitnodigingen.get((speler.email ?? '').trim().toLowerCase())
@@ -550,11 +568,7 @@ export default function WedstrijdBeheerPage() {
                       </span>
                       {resultaat && <span style={{ color: resultaat.ok ? '#166534' : '#9A3412', fontSize: '12px', fontWeight: 600 }}>{resultaat.tekst}</span>}
                       {label && <span style={{ background: '#EEF2FF', color: '#3730A3', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: 600 }}>{label}</span>}
-                      {niveau !== undefined && (
-                        <span style={{ background: niveau ? '#DCFCE7' : '#FEF9C3', color: niveau ? '#166534' : '#854D0E', padding: '1px 8px', borderRadius: '10px', fontSize: '11px', fontWeight: 600 }}>
-                          {niveau ? 'Level known' : 'Level unknown'}
-                        </span>
-                      )}
+                      <NiveauBadge status={niveaus.get(speler.id)} />
                       {!past && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                       <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(speler.geslacht)}</span>
                       {kanIntrekken && (
@@ -599,11 +613,12 @@ export default function WedstrijdBeheerPage() {
               {[...bevestigdeActieven]
                 .sort((a, b) => (a.spelers?.achternaam ?? '').localeCompare(b.spelers?.achternaam ?? ''))
                 .map((d, i) => (
-                  <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA' }}>
+                  <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', flexWrap: 'wrap' }}>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'block', fontWeight: 600, color: primaryColor, fontSize: '14px' }}>{d.spelers?.voornaam} {d.spelers?.achternaam}</span>
                       {d.spelers?.email && <span style={{ display: 'block', color: '#9CA3AF', fontSize: '12px', overflowWrap: 'anywhere' }}>{d.spelers.email}</span>}
                     </span>
+                    <NiveauBadge status={niveaus.get(d.speler_id)} />
                     {!pastBijSoort(d.spelers?.geslacht, soort) && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                     <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(d.spelers?.geslacht)}</span>
                   </li>

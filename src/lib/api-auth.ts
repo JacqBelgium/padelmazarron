@@ -22,7 +22,9 @@ export async function isIngelogd(): Promise<boolean> {
 
 // Same checks as requireWedstrijdAccess, but returns the reason so a route can choose its own response.
 // With lezen: true a demo user is allowed (read only); the organization check still applies.
-export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: { lezen?: boolean } = {}): Promise<{ ok: true; userId: string } | { ok: false; reden: ToegangReden }> {
+// On success also the caller's gebruikers.rol ('admin' = Super Admin, 'beheerder' = club admin or Initiator),
+// as stored; callers that only need access can ignore it.
+export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: { lezen?: boolean } = {}): Promise<{ ok: true; userId: string; rol: string } | { ok: false; reden: ToegangReden }> {
   const supabase = createClient()
 
   const { data: { user } } = await supabase.auth.getUser()
@@ -54,7 +56,7 @@ export async function wedstrijdToegang(wedstrijdId: string, { lezen = false }: {
     return { ok: false, reden: 'andere_club' }
   }
 
-  return { ok: true, userId: user.id }
+  return { ok: true, userId: user.id, rol: typeof gebruiker.rol === 'string' ? gebruiker.rol : '' }
 }
 
 export async function requireWedstrijdAccess(wedstrijdId: string, opties: { lezen?: boolean } = {}): Promise<ToegangResultaat> {

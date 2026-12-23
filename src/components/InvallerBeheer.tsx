@@ -3,8 +3,10 @@
 import React, { useEffect, useState } from 'react'
 import { invallerVoor, spelerNaam, type MatchInfo } from '@/lib/ronde-weergave'
 import Bevestiging from '@/components/Bevestiging'
+import NiveauBadge from '@/components/NiveauBadge'
 
-interface Kandidaat { id: string; naam: string; bron: 'wachtlijst' | 'club'; niveau: 'gelijk' | 'onbekend' }
+// niveau_zichtbaar: only when the candidate shares their level (see GET /api/invallers/kandidaten).
+interface Kandidaat { id: string; naam: string; bron: 'wachtlijst' | 'club'; niveau: 'gelijk' | 'onbekend'; niveau_zichtbaar?: { niveau: number; label: string } }
 
 const FOUTMELDINGEN: Record<string, string> = {
   ronde_niet_open: 'The round must be open.',
@@ -178,13 +180,14 @@ function InvallerPaneel({ match, spelerId, onSluit, onOpgeslagen }: {
       <legend style={{ color: '#374151', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>{titel}</legend>
       {lijst.length === 0 && <span style={{ color: '#9CA3AF', fontSize: '12px' }}>No players.</span>}
       {lijst.map(k => (
-        <label key={k.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#374151', cursor: 'pointer' }}>
+        <label key={k.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#374151', cursor: 'pointer', flexWrap: 'wrap' }}>
           <input type="radio" name={`invaller-${match.id}-${spelerId}`} value={k.id} checked={gekozen === k.id}
             onChange={() => { setGekozen(k.id); setBevestigd(false); setMelding(''); setVraagOpen(false) }} disabled={bezig} />
           {k.naam}
           <span style={{ fontSize: '11px', fontWeight: 600, padding: '1px 8px', borderRadius: '10px', background: k.niveau === 'gelijk' ? '#DCFCE7' : '#FEF9C3', color: k.niveau === 'gelijk' ? '#166534' : '#854D0E' }}>
             {k.niveau === 'gelijk' ? 'same level' : 'level unknown'}
           </span>
+          {k.niveau_zichtbaar && <NiveauBadge status={{ bekend: true, niveau: k.niveau_zichtbaar.niveau, label: k.niveau_zichtbaar.label }} />}
         </label>
       ))}
     </fieldset>

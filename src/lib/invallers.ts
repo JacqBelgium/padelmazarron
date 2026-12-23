@@ -1,5 +1,6 @@
 // Server-side helpers for substitutes (invallers). Use only with the service-role (admin) client.
-// Levels are read here and never returned to the client; callers only get the relation.
+// Levels are read here and never returned to the client from here; callers get the relation. A level number
+// reaches a client only through lib/niveau-deling.ts, and only with the player's consent.
 import { createClient as createAdmin, type SupabaseClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { wedstrijdToegang } from '@/lib/api-auth'
@@ -45,11 +46,16 @@ export function fout(code: keyof typeof meldingen, status: number) {
 // (isIngelogd). No access to this competition answers exactly like a match that does not exist,
 // so nobody can find out which matches exist. Demo users get 403.
 export async function toegangsFout(wedstrijdId: string): Promise<NextResponse | null> {
+  return (await toegangMetRol(wedstrijdId)).fout
+}
+
+// The same check, also giving the caller's gebruikers.rol on success (see wedstrijdToegang).
+export async function toegangMetRol(wedstrijdId: string): Promise<{ fout: NextResponse } | { fout: null; rol: string }> {
   const toegang = await wedstrijdToegang(wedstrijdId)
-  if (toegang.ok) return null
-  if (toegang.reden === 'niet_ingelogd') return fout('niet_ingelogd', 401)
-  if (toegang.reden === 'demo') return fout('demo', 403)
-  return fout('niet_gevonden', 404)
+  if (toegang.ok) return { fout: null, rol: toegang.rol }
+  if (toegang.reden === 'niet_ingelogd') return { fout: fout('niet_ingelogd', 401) }
+  if (toegang.reden === 'demo') return { fout: fout('demo', 403) }
+  return { fout: fout('niet_gevonden', 404) }
 }
 
 export interface MatchContext {
@@ -125,7 +131,14 @@ export async function sportVanWedstrijd(admin: SupabaseClient, wedstrijdId: stri
 
 // Level per speler id for the sport: spelers.profiel_id -> gebruiker_niveaus. null = unknown.
 export async function laadNiveaus(admin: SupabaseClient, spelerIds: string[], sport: string): Promise<Map<string, number | null>> {
-  const niveaus = new Map<string, number | null>(spelerIds.map(id => [id, null]))
+  const metProfiel = await laadNiveausMetProfiel(admin, spelerIds, sport)
+  return new Map([...metProfiel].map(([spelerId, rij]) => [spelerId, rij.niveau]))
+}
+
+// The same, with the linked profile id (null without a profile), for the consent check in lib/niveau-deling.ts.
+// Server only; never return the profile id or the level to a client from here.
+export async function laadNiveausMetProfiel(admin: SupabaseClient, spelerIds: string[], sport: string):
+  Promise<Map<string, { profielId: string | null; niveau: number | null }>> {
   const profielVan = new Map<string, string>()
   for (let i = 0; i < spelerIds.length; i += 100) {
     const { data } = await admin.from('spelers').select('id, profiel_id').in('id', spelerIds.slice(i, i + 100))
@@ -141,8 +154,10 @@ export async function laadNiveaus(admin: SupabaseClient, spelerIds: string[], sp
       .in('gebruiker_id', profielIds.slice(i, i + 100))
     for (const n of data ?? []) if (typeof n.niveau === 'number') niveauVanProfiel.set(n.gebruiker_id, n.niveau)
   }
-  for (const [spelerId, profielId] of profielVan) niveaus.set(spelerId, niveauVanProfiel.get(profielId) ?? null)
-  return niveaus
+  return new Map(spelerIds.map(id => {
+    const profielId = profielVan.get(id) ?? null
+    return [id, { profielId, niveau: profielId ? niveauVanProfiel.get(profielId) ?? null : null }]
+  }))
 }
 
 export type NiveauRelatie = 'gelijk' | 'onbekend' | 'verschillend'
