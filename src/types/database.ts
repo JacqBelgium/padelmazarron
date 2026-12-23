@@ -25,6 +25,7 @@ export interface Club {
   abonnement_start: string | null; abonnement_einde: string | null
   betaald: boolean; betaald_tot: string | null
   privacyverklaring_naam: string | null; privacyverklaring_email: string | null
+  is_demo?: boolean // demo clubs never get court reservation reminders
   created_at: string
 }
 
@@ -142,6 +143,21 @@ export interface CaptainWijziging {
   door: string | null // auth user id
   door_rol: 'beheerder' | 'captain'
   op: string
+}
+
+// One court reservation reminder per match and type, written by /api/cron/baan-herinneringen. Service role only.
+// Unique on (wedstrijd_id, ronde_nummer, match_nummer, type).
+export interface BaanHerinnering {
+  id: number; wedstrijd_id: string
+  ronde_id: string | null; groep_id: string | null
+  ronde_nummer: number; match_nummer: number
+  type: 'captain_4d' | 'initiator_2d'
+  ontvanger_rol: 'captain' | 'initiator' | 'beheerder' | null
+  status: 'bezig' | 'verstuurd' | 'mislukt' | 'overgeslagen'
+  reden: string | null
+  pogingen: number
+  geclaimd_op: string
+  verstuurd_op: string | null
 }
 
 // Samengestelde query types
