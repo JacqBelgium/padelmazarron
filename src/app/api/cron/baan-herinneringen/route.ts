@@ -10,6 +10,7 @@
 import { createClient as createAdmin } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { planHerinneringen } from '@/lib/baan-herinneringen'
+import { cronToegestaan } from '@/lib/cron-auth'
 import { basisUrl } from '@/lib/herinnering-email'
 import {
   dryRunOverzicht, laadHerinneringInvoer, logHerinneringFout, resendVerstuurder, testVerzending, voerHerinneringenUit,
@@ -39,8 +40,7 @@ function geldigeDatum(waarde: string) {
 }
 
 export async function GET(request: Request) {
-  const geheim = process.env.CRON_SECRET?.trim()
-  if (!geheim || request.headers.get('authorization') !== `Bearer ${geheim}`) {
+  if (!cronToegestaan(request)) {
     return antwoord({ error: 'Unauthorized' }, 401)
   }
 

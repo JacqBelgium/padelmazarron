@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { Resend } from 'resend'
 import { NextResponse } from 'next/server'
+import { cronToegestaan } from '@/lib/cron-auth'
 import { vandaagBrussel } from '@/lib/schema-planning'
 
 // Always run on request and never serve Supabase data from a cache.
@@ -9,8 +10,7 @@ export const revalidate = 0
 export const fetchCache = 'force-no-store'
 
 export async function GET(request: Request) {
-  const authHeader = request.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!cronToegestaan(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
