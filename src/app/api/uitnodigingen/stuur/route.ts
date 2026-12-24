@@ -16,7 +16,7 @@ const uuidPatroon = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export type UitnodigingResultaatCode =
   | 'verstuurd' | 'al_uitgenodigd' | 'al_geaccepteerd' | 'al_deelnemer' | 'wachtlijst' | 'past_niet'
   | 'competitie_gestart' | 'daglimiet' | 'sessie_verlopen' | 'geen_toegang' | 'geen_profiel' | 'ongeldig_adres'
-  | 'niet_gevonden' | 'niet_verstuurd' | 'fout'
+  | 'niet_gevonden' | 'niet_verstuurd' | 'speler_wil_geen_uitnodigingen' | 'fout'
 
 export interface UitnodigingResultaat { speler_id: string; naam: string; code: UitnodigingResultaatCode; tekst: string; ok: boolean }
 
@@ -35,6 +35,7 @@ const TEKSTEN: Record<UitnodigingResultaatCode, string> = {
   ongeldig_adres: 'This player has no valid email address.',
   niet_gevonden: 'Player not found in this organization.',
   niet_verstuurd: 'Not sent: the daily limit was reached.',
+  speler_wil_geen_uitnodigingen: 'This player does not want invitations.',
   fout: 'Could not send the invitation. Please try again.',
 }
 
@@ -48,6 +49,8 @@ function codeVoorAntwoord(status: number, fout: string): UitnodigingResultaatCod
     if (fout === 'On waiting list') return 'wachtlijst'
     if (fout === 'does_not_fit') return 'past_niet'
     if (fout === 'competition_started') return 'competitie_gestart'
+    // The player stopped invitations (for this organization or for all): home created nothing.
+    if (fout === 'speler_wil_geen_uitnodigingen') return 'speler_wil_geen_uitnodigingen'
     return 'al_uitgenodigd'
   }
   if (status === 429) return 'daglimiet'
