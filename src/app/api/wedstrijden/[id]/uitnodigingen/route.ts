@@ -13,7 +13,8 @@ const PAGINA = 1000
 // Same fallback as the home app for old rows without verloopt_op.
 const STANDAARD_GELDIGHEID_MS = 14 * 24 * 60 * 60 * 1000
 
-// Invitation status per email address for this competition: only the email (lower case) and the status.
+// Invitation status per email address for this competition: only the email (lower case) and the status, plus the
+// invitation id when the status is 'wachtlijst' (for 'Add as participant').
 // Same access as the other competition routes; read with the service role. Never returns tokens.
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   try {
@@ -22,7 +23,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
 
     const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
     const nu = Date.now()
-    const perEmail = new Map<string, UitnodigingStatus>()
+    const perEmail = new Map<string, { status: UitnodigingStatus; id: string }>()
 
     for (let van = 0; ; van += PAGINA) {
       const { data, error } = await admin
@@ -47,12 +48,14 @@ export async function GET(_request: Request, { params }: { params: { id: string 
         if (!status) continue
         const email = rij.email.trim().toLowerCase()
         const huidig = perEmail.get(email)
-        if (!huidig || STATUS_VOLGORDE.indexOf(status) < STATUS_VOLGORDE.indexOf(huidig)) perEmail.set(email, status)
+        if (!huidig || STATUS_VOLGORDE.indexOf(status) < STATUS_VOLGORDE.indexOf(huidig.status)) perEmail.set(email, { status, id: rij.id as string })
       }
       if (!data || data.length < PAGINA) break
     }
 
-    return NextResponse.json({ uitnodigingen: [...perEmail].map(([email, status]) => ({ email, status })) })
+    return NextResponse.json({
+      uitnodigingen: [...perEmail].map(([email, { status, id }]) => (status === 'wachtlijst' ? { email, status, wachtlijst_id: id } : { email, status })),
+    })
   } catch (error) {
     console.error('Invitation status lookup failed:', foutCode(error))
     return NextResponse.json({ fout: 'Could not load the invitations.' }, { status: 500 })

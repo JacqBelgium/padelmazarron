@@ -16,6 +16,7 @@ import { nietPassendBericht, pastBijSoort, soortVan } from '@/lib/competitie-soo
 import { MAX_UITNODIGINGEN_PER_KEER, uitnodigingStatusLabel, type UitnodigingStatus } from '@/lib/uitnodiging-status'
 import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
 import { laadOpenProblemen, problemenTekst, type OpenProbleem } from '@/lib/problemen-weergave'
+import { laadPlaatsVrij, plaatsVrijTekst, type PlaatsVrij } from '@/lib/wachtlijst-weergave'
 import { aantalRondesVan, leesGroepschatLink, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
@@ -32,6 +33,12 @@ export default function WedstrijdBeheerPage() {
   const [geselecteerd, setGeselecteerd] = useState<Set<string>>(new Set())
   // Invitation status per email address (lower case) for this competition.
   const [uitnodigingen, setUitnodigingen] = useState<Map<string, UitnodigingStatus>>(new Map())
+  // Waiting-list invitation id per email address (lower case), for 'Add as participant'.
+  const [wachtlijstIds, setWachtlijstIds] = useState<Map<string, string>>(new Map())
+  // A free place with players on the waiting list (Concept, not demo/test), from the server; null: none.
+  const [plaatsVrij, setPlaatsVrij] = useState<PlaatsVrij | null>(null)
+  // Player (speler id) whose move from the waiting list is being confirmed.
+  const [toevoegVraag, setToevoegVraag] = useState<string | null>(null)
   // Per player: is a level known for the competition's sport? Only true/false, never the level itself.
   const [niveaus, setNiveaus] = useState<Map<string, NiveauStatus>>(new Map())
   const [sortering, setSortering] = useState<'naam' | 'niveau'>('naam')
@@ -62,7 +69,7 @@ export default function WedstrijdBeheerPage() {
   const id = params.id as string
 
   useEffect(() => {
-    laadData(); laadUitnodigingen(); laadNiveauStatus()
+    laadData(); laadUitnodigingen(); laadNiveauStatus(); laadPlaatsVrijHier()
     laadOpenProblemen(id).then(open => { if (open) setProblemen(open) })
   }, [])
 
@@ -86,11 +93,16 @@ export default function WedstrijdBeheerPage() {
       const response = await fetch(`/api/wedstrijden/${id}/uitnodigingen`, { cache: 'no-store' })
       if (!response.ok) return
       const data = await response.json()
-      const rijen: { email: string; status: UitnodigingStatus }[] = Array.isArray(data?.uitnodigingen) ? data.uitnodigingen : []
+      const rijen: { email: string; status: UitnodigingStatus; wachtlijst_id?: string }[] = Array.isArray(data?.uitnodigingen) ? data.uitnodigingen : []
       setUitnodigingen(new Map(rijen.map(r => [r.email, r.status])))
+      setWachtlijstIds(new Map(rijen.filter(r => r.status === 'wachtlijst' && typeof r.wachtlijst_id === 'string').map(r => [r.email, r.wachtlijst_id as string])))
     } catch {
       // Leave the statuses as they are.
     }
+  }
+
+  async function laadPlaatsVrijHier() {
+    setPlaatsVrij((await laadPlaatsVrij(id))[id] ?? null)
   }
 
   async function laadData() {
@@ -204,7 +216,7 @@ export default function WedstrijdBeheerPage() {
       else if (isDeelnemer) setBericht('✓ Participant removed. You can invite the player again.')
       else setBericht(data?.ingetrokken > 0 ? '✓ Invitation withdrawn. You can invite the player again.' : 'There was no open invitation to withdraw.')
       // Also after an error: the participation may already be gone.
-      await Promise.all([laadData(), laadUitnodigingen()])
+      await Promise.all([laadData(), laadUitnodigingen(), laadPlaatsVrijHier()])
     } catch {
       setFout('Something went wrong. Please try again.')
     } finally {
@@ -212,6 +224,30 @@ export default function WedstrijdBeheerPage() {
     }
   }
 
+  // Moves one waiting-list player into the competition (server route: Concept only, a free place, current consent).
+  // The player gets an email; a failed email does not undo the move.
+  async function voegToeVanWachtlijst(speler: Speler, uitnodigingId: string) {
+    if (isDemo || !isConcept) return
+    setToevoegVraag(null)
+    setOpslaan(true); setFout(''); setBericht('')
+    try {
+      const response = await fetch(`/api/wedstrijden/${id}/wachtlijst/toevoegen`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uitnodiging_id: uitnodigingId }),
+      })
+      const data = await response.json().catch(() => ({}))
+      const wie = volledigeNaam(speler) || 'The player'
+      if (!response.ok) setFout(data?.fout ?? 'Could not add the player. Please try again.')
+      else if (data?.al_deelnemer) setBericht(`${wie} is already a participant.`)
+      else if (data?.mail === 'verstuurd') setBericht(`✓ ${wie} is now a participant and got an email.`)
+      else setBericht(`✓ ${wie} is now a participant. The email to the player could not be sent.`)
+      await Promise.all([laadData(), laadUitnodigingen(), laadPlaatsVrijHier()])
+    } catch {
+      setFout('Something went wrong. Please try again.')
+    } finally {
+      setOpslaan(false)
+    }
+  }
 
   async function slaInstellingenOp(e: React.FormEvent) {
     e.preventDefault()
@@ -429,6 +465,17 @@ export default function WedstrijdBeheerPage() {
           </a>
         )}
 
+        {isConcept && plaatsVrij && (
+          // Admin page only: a free place and players on the waiting list. Counts only, no names.
+          <a href="#uitnodigen"
+            style={{ display: 'block', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '16px 20px', marginBottom: '24px', textDecoration: 'none' }}>
+            <span style={{ display: 'block', color: '#B91C1C', fontWeight: 800, fontSize: '15px' }}>Action needed</span>
+            <span style={{ display: 'block', color: '#7F1D1D', fontSize: '13px', marginTop: '2px' }}>
+              {plaatsVrijTekst(plaatsVrij.naam, plaatsVrij.wachtlijst)}. Choose who to add in the invite list →
+            </span>
+          </a>
+        )}
+
         {wedstrijd.status === 'Actief' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px', marginBottom: '24px' }}>
             {[
@@ -521,7 +568,7 @@ export default function WedstrijdBeheerPage() {
               </ul>
 
               {/* Invite players of the organization by email. Only players who fit the type are listed; participants are not. */}
-              <div style={{ padding: '16px 24px', borderTop: '1px solid #F3F4F6', background: '#F9FAFB' }}>
+              <div id="uitnodigen" style={{ padding: '16px 24px', borderTop: '1px solid #F3F4F6', background: '#F9FAFB' }}>
                 <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '14px', margin: '0 0 4px 0' }}>Invite players</h3>
                 <p style={{ color: '#6B7280', fontSize: '12px', margin: 0 }}>
                   Each selected player gets an invitation by email and becomes a participant after accepting. Up to {MAX_UITNODIGINGEN_PER_KEER} at a time.
@@ -558,6 +605,9 @@ export default function WedstrijdBeheerPage() {
                   // Accepted players without a participation are in this list; real participants are not (they have Remove).
                   const uitStatus = uitnodigingen.get((speler.email ?? '').trim().toLowerCase())
                   const kanIntrekken = !isDemo && (uitStatus === 'open' || uitStatus === 'wachtlijst' || uitStatus === 'geaccepteerd')
+                  // Only with a free place (the server says so: Concept, not demo/test), never in demo.
+                  const wachtlijstId = uitStatus === 'wachtlijst' ? wachtlijstIds.get((speler.email ?? '').trim().toLowerCase()) : undefined
+                  const kanToevoegen = !isDemo && isConcept && !vol && plaatsVrij !== null && !!wachtlijstId
                   return (
                     <div key={speler.id}>
                     <label style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 24px', borderBottom: '1px solid #F9FAFB', background: i % 2 === 0 ? '#ffffff' : '#FAFAFA', cursor: uit ? 'default' : 'pointer', opacity: vast ? 0.6 : 1, flexWrap: 'wrap' }}>
@@ -571,12 +621,31 @@ export default function WedstrijdBeheerPage() {
                       <NiveauBadge status={niveaus.get(speler.id)} />
                       {!past && <span style={{ color: '#DC2626', fontSize: '12px', fontWeight: 600 }}>Does not fit {competitieSoortLabel(soort)}</span>}
                       <span style={{ color: '#9CA3AF', fontSize: '12px' }}>{geslachtLabel(speler.geslacht)}</span>
+                      {kanToevoegen && (
+                        <button type="button" onClick={e => { e.preventDefault(); setToevoegVraag(speler.id); setVerwijderVraag(null); setFout(''); setBericht('') }} disabled={opslaan || toevoegVraag !== null}
+                          style={{ background: 'transparent', border: '1px solid #BBF7D0', color: '#166534', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                          Add as participant
+                        </button>
+                      )}
                       {kanIntrekken && (
-                        <button type="button" onClick={e => { e.preventDefault(); setVerwijderVraag(speler.id); setFout(''); setBericht('') }} disabled={opslaan || verwijderVraag !== null} style={{ background: 'transparent', border: '1px solid #FECACA', color: '#DC2626', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                        <button type="button" onClick={e => { e.preventDefault(); setVerwijderVraag(speler.id); setToevoegVraag(null); setFout(''); setBericht('') }} disabled={opslaan || verwijderVraag !== null} style={{ background: 'transparent', border: '1px solid #FECACA', color: '#DC2626', padding: '4px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
                           Withdraw
                         </button>
                       )}
                     </label>
+                    {toevoegVraag === speler.id && wachtlijstId && (
+                      <div style={{ padding: '0 24px 12px' }}>
+                        <Bevestiging
+                          vraag={`Add ${volledigeNaam(speler)} as a participant?`}
+                          competitie={wedstrijd.naam}
+                          details="The player moves from the waiting list into the competition and gets an email."
+                          bevestigTekst="Add as participant"
+                          bezig={opslaan}
+                          onBevestig={() => voegToeVanWachtlijst(speler, wachtlijstId)}
+                          onAnnuleer={() => setToevoegVraag(null)}
+                        />
+                      </div>
+                    )}
                     {verwijderVraag === speler.id && (
                       <div style={{ padding: '0 24px 12px' }}>
                         <Bevestiging

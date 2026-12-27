@@ -6,12 +6,15 @@ import { useRouter } from 'next/navigation'
 import TenantNav from '@/components/TenantNav'
 import { useTenantContext } from '@/lib/TenantContext'
 import { laadProbleemAantallen, problemenTekst } from '@/lib/problemen-weergave'
+import { laadPlaatsVrij, plaatsVrijTekst } from '@/lib/wachtlijst-weergave'
 
 export default function BeheerPage() {
   const [actieveWedstrijdId, setActieveWedstrijdId] = useState<string | null>(null)
   const [laden, setLaden] = useState(true)
   // Competitions of this organization with open court problems: name and number. Empty: no card.
   const [actieNodig, setActieNodig] = useState<{ id: string; naam: string; aantal: number }[]>([])
+  // Concept competitions with a free place and players on the waiting list (not demo/test). Counts only.
+  const [plaatsVrij, setPlaatsVrij] = useState<{ id: string; naam: string; wachtlijst: number }[]>([])
   const router = useRouter()
   const supabase = useMemo(() => createClient(), [])
   const { primaryColor, secondaryColor, naam, laden: tenantLaden } = useTenantContext()
@@ -43,7 +46,10 @@ export default function BeheerPage() {
 
           setActieveWedstrijdId(wedstrijd?.id ?? null)
 
-          const aantallen = await laadProbleemAantallen()
+          const [aantallen, vrij] = await Promise.all([laadProbleemAantallen(), laadPlaatsVrij()])
+          setPlaatsVrij(Object.entries(vrij)
+            .map(([id, w]) => ({ id, naam: w.naam, wachtlijst: w.wachtlijst }))
+            .sort((a, b) => a.naam.localeCompare(b.naam)))
           const ids = Object.keys(aantallen)
           if (ids.length > 0) {
             const { data: namen } = await supabase
@@ -109,7 +115,7 @@ export default function BeheerPage() {
 
       {/* Cards */}
       <div style={{ maxWidth: '900px', margin: '0 auto', padding: '40px 32px' }}>
-        {actieNodig.length > 0 && (
+        {(actieNodig.length > 0 || plaatsVrij.length > 0) && (
           <div className="actie-nodig-kaart" style={{ background: '#ffffff', border: '1px solid #FECACA', borderRadius: '12px', padding: '20px 24px', marginBottom: '20px' }}>
             <h2 style={{ color: '#B91C1C', fontWeight: 800, fontSize: '16px', margin: '0 0 10px 0' }}>Action needed</h2>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -118,6 +124,13 @@ export default function BeheerPage() {
                   <a href={`/beheer/wedstrijden/${w.id}`} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', textDecoration: 'none', color: primaryColor, fontWeight: 700, fontSize: '14px' }}>
                     <span style={{ overflowWrap: 'anywhere', minWidth: 0 }}>{w.naam}</span>
                     <span style={{ background: '#FEE2E2', color: '#B91C1C', padding: '2px 10px', borderRadius: '20px', fontSize: '12px', fontWeight: 700 }}>{problemenTekst(w.aantal)}</span>
+                  </a>
+                </li>
+              ))}
+              {plaatsVrij.map(w => (
+                <li key={`vrij-${w.id}`}>
+                  <a href={`/beheer/wedstrijden/${w.id}#uitnodigen`} style={{ display: 'block', textDecoration: 'none', color: primaryColor, fontWeight: 700, fontSize: '14px', overflowWrap: 'anywhere' }}>
+                    {plaatsVrijTekst(w.naam, w.wachtlijst)}
                   </a>
                 </li>
               ))}

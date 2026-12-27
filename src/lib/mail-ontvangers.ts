@@ -1,5 +1,5 @@
 // Who gets a mail about a competition: the Initiator, else the organization's administrators. Server only.
-// A copy of the recipient logic in lib/probleem-email.ts of the home app: change in both places.
+// A copy of the recipient logic in lib/initiator-ontvangers.ts of the home app: change in both places.
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export const emailPatroon = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
