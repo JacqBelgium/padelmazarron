@@ -164,7 +164,7 @@ const tests = {
     assert.equal(subject, 'Court reservation needed: Winter <Cup>, round 3')
     for (const deel of ['<p>Hi P1,</p>', 'captain of match 1 in <strong>Winter &lt;Cup&gt;</strong>, round 3 (Fri 8 Jan 2027 - Thu 14 Jan 2027).',
       '<strong>no court reservation yet</strong>', 'The round ends on Thu 14 Jan 2027.', 'Teams: P1 Test &amp; P2 Test vs P3 Test &amp; P4 Test',
-      '<a href="https://racketcomp.eu/profiel">My matches</a>', 'Your fellow players then get an e-mail automatically.', 'Use "Report a problem" in My matches.', 'The RacketComp team']) {
+      '<a href="https://racketcomp.eu/profiel">My matches</a>', 'Your fellow players then get an email automatically.', 'Use "Report a problem" in My matches.', 'The RacketComp team']) {
       assert.ok(html.includes(deel), deel)
     }
     assert.ok(!html.includes('@') && !html.includes('Ivy'), 'no addresses; no Initiator name in the normal text')
@@ -188,9 +188,9 @@ const tests = {
     for (const deel of ['<p>Hi Ivy,</p>', 'These matches in <strong>Winter &lt;Cup&gt;</strong> still have no court reservation:',
       '<strong>Round 3</strong> (ends Mon 11 Jan 2027) &ndash; <a href="https://comp.racketcomp.eu/beheer/wedstrijden/w1/rondes/r1">Open round 3</a>',
       '&bull; Match 1 &middot; Captain: Ann Test &middot; Captain reminded',
-      '&bull; Match 2 &middot; Captain: Bob Test &middot; Captain could not be e-mailed',
+      '&bull; Match 2 &middot; Captain: Bob Test &middot; Captain could not be emailed',
       '&bull; Match 3 &middot; Captain: Cas &lt;Smith&gt; (no RacketComp profile: cannot enter it in the app)<br />',
-      '&bull; Match 4 &middot; No captain', 'marked "Captain reminded" got a reminder e-mail.']) {
+      '&bull; Match 4 &middot; No captain', 'marked "Captain reminded" got a reminder email.']) {
       assert.ok(html.includes(deel), deel)
     }
     assert.ok(!html.includes('@'))

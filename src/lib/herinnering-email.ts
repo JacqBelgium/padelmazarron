@@ -49,7 +49,7 @@ export function captainHerinneringEmail(mail: CaptainMail, { homeUrl, initiatorN
     const mijnMatches = homeUrl
       ? `<a href="${escapeHtml(`${homeUrl}/profiel`)}">My matches</a>`
       : 'My matches on your RacketComp profile'
-    delen.push(`<p>Please book a court and add the reservation under <strong>${mijnMatches}</strong>. Your fellow players then get an e-mail automatically.</p>`)
+    delen.push(`<p>Please book a court and add the reservation under <strong>${mijnMatches}</strong>. Your fellow players then get an email automatically.</p>`)
     delen.push('<p>Can\'t be captain? Use "Report a problem" in My matches.</p>')
   } else {
     delen.push(`<p>You don't have a RacketComp account, so you can't enter the reservation in the app. Please book a court and tell the Initiator${initiatorNaam ? `, ${escapeHtml(initiatorNaam)}` : ''}.</p>`)
@@ -66,7 +66,7 @@ function samenvattingRegel(m: SamenvattingMatch) {
     delen.push('No captain')
   } else {
     delen.push(`Captain: ${escapeHtml(m.captain_naam)}${m.captain_heeft_profiel ? '' : ' (no RacketComp profile: cannot enter it in the app)'}`)
-    if (m.captain_status === 'geen_email') delen.push('Captain could not be e-mailed')
+    if (m.captain_status === 'geen_email') delen.push('Captain could not be emailed')
     if (m.captain_status === 'herinnerd') delen.push('Captain reminded')
   }
   return `&bull; ${delen.join(' &middot; ')}`
@@ -88,7 +88,7 @@ export function initiatorSamenvattingEmail(mail: InitiatorMail, { appUrl, naam }
     delen.push(`<p><strong>Round ${escapeHtml(r.nummer)}</strong> (ends ${escapeHtml(datumLang(r.eind_datum))})${link}<br />${r.matches.map(samenvattingRegel).join('<br />')}</p>`)
   }
   if (mail.rondes.some((r) => r.matches.some((m) => m.captain_status === 'herinnerd'))) {
-    delen.push('<p>The captains of the matches marked "Captain reminded" got a reminder e-mail.</p>')
+    delen.push('<p>The captains of the matches marked "Captain reminded" got a reminder email.</p>')
   }
   delen.push(groet)
   const onderwerp = `${aantal} ${aantal === 1 ? 'match' : 'matches'} without a court reservation: ${mail.competitie}`

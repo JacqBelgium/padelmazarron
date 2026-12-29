@@ -760,7 +760,7 @@ function StopPaneel({ wedstrijdId, spelers, primaryColor, isDemo, melding, setMe
     setBezig(true); setMelding(null)
     const uitkomst = await handelStopVerzoekAf(wedstrijdId, s.verzoek_id, actie)
     if (uitkomst.ok) {
-      const mailTekst = uitkomst.mail === 'niet_verstuurd' ? ' The e-mail to the player could not be sent.' : ''
+      const mailTekst = uitkomst.mail === 'niet_verstuurd' ? ' The email to the player could not be sent.' : ''
       setMelding({
         ok: true,
         tekst: actie === 'bevestigen'

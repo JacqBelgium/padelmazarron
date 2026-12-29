@@ -3,11 +3,12 @@
 @tailwind utilities;
 
 /* Round page: the target of a #match-, #invaller- or #uitkomst- link is briefly highlighted (lib/useDoelFlits.ts). */
+/* Strong yellow, held for about two seconds, then fading out over the last second (3 seconds in all). */
 @keyframes doel-flits {
-  0%, 30% { background-color: #FEF08A; box-shadow: 0 0 0 4px #FEF08A; }
-  100% { box-shadow: 0 0 0 4px rgba(254, 240, 138, 0); }
+  0%, 65% { background-color: #FDE047; box-shadow: 0 0 0 5px #FACC15; }
+  100% { box-shadow: 0 0 0 5px rgba(250, 204, 21, 0); }
 }
-.doel-flits { animation: doel-flits 1.6s ease-out; }
+.doel-flits { animation: doel-flits 3s ease-out; }
 @media (prefers-reduced-motion: reduce) {
-  .doel-flits { animation: none; outline: 3px solid #FACC15; outline-offset: 2px; }
+  .doel-flits { animation: none; background-color: #FDE047 !important; outline: 4px solid #EAB308; outline-offset: 2px; }
 }

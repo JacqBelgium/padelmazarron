@@ -1,11 +1,11 @@
 'use client'
-// Round page: briefly highlight the target of a #match-…, #invaller-… or #uitkomst-… link (a short yellow fade, see
+// Round page: briefly highlight the target of a #match-…, #invaller-… or #uitkomst-… link (a strong yellow highlight that fades after about 3 seconds, see
 // .doel-flits in globals.css), so it is visible where the link went. Works for links on the page itself and for a
 // link from another page (the hash in the address), once the page has loaded (klaar).
 import { useEffect } from 'react'
 
 const DOELEN = /^(match|invaller|uitkomst)-[0-9a-z-]+$/i
-const DUUR_MS = 1700
+const DUUR_MS = 3200
 
 function flits(doelId: string, scroll: boolean) {
   if (!DOELEN.test(doelId)) return

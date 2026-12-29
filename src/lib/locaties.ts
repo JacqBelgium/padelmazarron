@@ -71,7 +71,7 @@ function naam(waarde: unknown): Resultaat {
 }
 
 function email(waarde: unknown): Resultaat {
-  const r = maxLengte(tekst(waarde, 'E-mail'), 254, 'E-mail')
+  const r = maxLengte(tekst(waarde, 'Email'), 254, 'Email')
   if (!r.ok || r.waarde === null) return r
   if (!EMAIL.test(r.waarde)) return { ok: false, fout: 'Enter a valid email address, like name@example.com.' }
   return { ok: true, waarde: r.waarde.toLowerCase() }
@@ -126,7 +126,7 @@ export const VERPLICHTE_VELDEN: [keyof LocatieWaarden, string][] = [
   ['naam', 'Name'],
   ['adres', 'Address'],
   ['telefoon', 'Phone'],
-  ['email', 'E-mail'],
+  ['email', 'Email'],
 ]
 
 // The message for the first required field that is empty in these values, or null when all are filled.
