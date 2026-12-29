@@ -16,6 +16,7 @@ import type { Baanreservering } from '@/lib/baanreservering'
 import ActieNodig, { CaptainLink, MatchActies, captainVastVan, heeftEigenCaptainKnop, type CaptainStatus } from '@/components/ActieNodig'
 import { laadCaptainKeuze, laadOpenProblemen, type OpenProbleem } from '@/lib/problemen-weergave'
 import { laadStopSpelers, type StopSpeler } from '@/lib/stop-verzoeken-weergave'
+import { useDoelFlits } from '@/lib/useDoelFlits'
 
 interface RondeInfo { id: string; wedstrijd_id: string; ronde_nummer: number; status: string; start_datum: string | null; eind_datum: string | null }
 interface VolgendeRonde { id: string; status: string; heeftUitslagen: boolean }
@@ -43,6 +44,8 @@ export default function RondeUitslagPage() {
   const [totaalGames, setTotaalGames] = useState<number | null>(null)
   const [laden, setLaden] = useState(true)
   const [laadFout, setLaadFout] = useState('')
+  // A short yellow highlight on the target of a #match-, #invaller- or #uitkomst- link, once the matches are shown.
+  useDoelFlits(!laden)
   const [opslaan, setOpslaan] = useState<string | null>(null)
   const [meldingen, setMeldingen] = useState<Record<string, { ok: boolean; tekst: string }>>({})
   const [volgende, setVolgende] = useState<VolgendeRonde | null>(null)

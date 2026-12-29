@@ -27,6 +27,7 @@ const meldingen: Record<string, string> = {
   kandidaat_niet_gevonden: 'This player was not found.',
   andere_club: 'This player belongs to another club.',
   is_deelnemer: 'This player already takes part in this competition.',
+  is_gestopt: 'This player stopped in this competition and cannot be a substitute in it.',
   al_in_ronde: 'This player already plays in this round.',
   heeft_al_invaller: 'This player already has a substitute in this match.',
   geen_invaller: 'This player has no substitute in this match.',
@@ -183,6 +184,18 @@ export async function bevestigdeDeelnemers(admin: SupabaseClient, wedstrijdId: s
     if (!data || data.length < PAGINA) break
   }
   return ids
+}
+
+// Speler ids whose request to leave this competition was confirmed (stop_verzoeken status 'afgehandeld'): never a
+// substitute in it. null on a database error.
+export async function gestopteSpelers(admin: SupabaseClient, wedstrijdId: string): Promise<Set<string> | null> {
+  const { data, error } = await admin
+    .from('stop_verzoeken')
+    .select('speler_id')
+    .eq('wedstrijd_id', wedstrijdId)
+    .eq('status', 'afgehandeld')
+  if (error) return null
+  return new Set((data ?? []).map(r => r.speler_id as string))
 }
 
 // Speler ids in any groep_spelers row of any group of the round (planned players and substitutes).

@@ -17,7 +17,9 @@ import { MAX_UITNODIGINGEN_PER_KEER, uitnodigingStatusLabel, type UitnodigingSta
 import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
 import { laadOpenProblemen, problemenTekst, type OpenProbleem } from '@/lib/problemen-weergave'
 import { laadPlaatsVrij, plaatsVrijTekst, type PlaatsVrij } from '@/lib/wachtlijst-weergave'
-import { datumKort, laadStopActies, laadStopSpelers, stopGestoptTekst, stopOpenTekst, type StopActie, type StopSpeler } from '@/lib/stop-verzoeken-weergave'
+import {
+  datumKort, handelStopVerzoekAf, laadStopActies, laadStopSpelers, stopGestoptTekst, stopOpenTekst, type StopActie, type StopSpeler,
+} from '@/lib/stop-verzoeken-weergave'
 import { rondeStatusLabel } from '@/lib/ronde-weergave'
 import { aantalRondesVan, leesGroepschatLink, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
@@ -45,6 +47,8 @@ export default function WedstrijdBeheerPage() {
   // and the Action needed lines for them (not for demo/test). Admin page only.
   const [stopSpelers, setStopSpelers] = useState<StopSpeler[]>([])
   const [stopActie, setStopActie] = useState<StopActie | null>(null)
+  // Result of the last confirm or decline in the leave-request panel.
+  const [stopMelding, setStopMelding] = useState<{ ok: boolean; tekst: string } | null>(null)
   // Per player: is a level known for the competition's sport? Only true/false, never the level itself.
   const [niveaus, setNiveaus] = useState<Map<string, NiveauStatus>>(new Map())
   const [sortering, setSortering] = useState<'naam' | 'niveau'>('naam')
@@ -76,13 +80,24 @@ export default function WedstrijdBeheerPage() {
 
   useEffect(() => {
     laadData(); laadUitnodigingen(); laadNiveauStatus(); laadPlaatsVrijHier()
-    laadStopSpelers(id).then(setStopSpelers)
-    laadStopActies(id).then(acties => setStopActie(acties[id] ?? null))
+    laadStop()
     laadOpenProblemen(id).then(open => { if (open) setProblemen(open) })
   }, [])
 
   // Level per player from a server route (service role): the number only for players who share it with this club
   // (never for a Super Admin), otherwise known or unknown. On any error no label is shown.
+  async function laadStop() {
+    await Promise.all([
+      laadStopSpelers(id).then(setStopSpelers),
+      laadStopActies(id).then(acties => setStopActie(acties[id] ?? null)),
+    ])
+  }
+
+  // After a confirm or decline: the panel, the Action needed tile and the participant and invitation lists.
+  async function naStopAfhandeling() {
+    await Promise.all([laadStop(), laadData(), laadUitnodigingen()])
+  }
+
   async function laadNiveauStatus() {
     try {
       const response = await fetch(`/api/wedstrijden/${id}/niveaus`, { cache: 'no-store' })
@@ -498,8 +513,9 @@ export default function WedstrijdBeheerPage() {
           </a>
         )}
 
-        {wedstrijd.status === 'Actief' && stopSpelers.length > 0 && (
-          <StopPaneel wedstrijdId={id} spelers={stopSpelers} primaryColor={primaryColor} />
+        {wedstrijd.status === 'Actief' && (stopSpelers.length > 0 || stopMelding) && (
+          <StopPaneel wedstrijdId={id} spelers={stopSpelers} primaryColor={primaryColor} isDemo={isDemo}
+            melding={stopMelding} setMelding={setStopMelding} onGewijzigd={naStopAfhandeling} />
         )}
 
         {wedstrijd.status === 'Actief' && (
@@ -728,8 +744,45 @@ export default function WedstrijdBeheerPage() {
 }
 
 // Players who asked to leave (open requests) and stopped players (handled) with their remaining matches. The reason
-// is shown only here, on this admin page.
-function StopPaneel({ wedstrijdId, spelers, primaryColor }: { wedstrijdId: string; spelers: StopSpeler[]; primaryColor: string }) {
+// is shown only here, on this admin page. Per open request: confirm that the player stopped, or ask them to stay.
+function StopPaneel({ wedstrijdId, spelers, primaryColor, isDemo, melding, setMelding, onGewijzigd }: {
+  wedstrijdId: string; spelers: StopSpeler[]; primaryColor: string; isDemo: boolean
+  melding: { ok: boolean; tekst: string } | null
+  setMelding: (melding: { ok: boolean; tekst: string } | null) => void
+  onGewijzigd: () => Promise<void>
+}) {
+  // The open inline confirmation: which request and which action.
+  const [vraag, setVraag] = useState<{ verzoekId: string; actie: 'bevestigen' | 'afwijzen' } | null>(null)
+  const [bezig, setBezig] = useState(false)
+
+  async function handelAf(s: StopSpeler, actie: 'bevestigen' | 'afwijzen') {
+    if (isDemo || bezig) return
+    setBezig(true); setMelding(null)
+    const uitkomst = await handelStopVerzoekAf(wedstrijdId, s.verzoek_id, actie)
+    if (uitkomst.ok) {
+      const mailTekst = uitkomst.mail === 'niet_verstuurd' ? ' The e-mail to the player could not be sent.' : ''
+      setMelding({
+        ok: true,
+        tekst: actie === 'bevestigen'
+          ? (s.resterend.length > 0
+            ? `${s.naam} stopped. Their remaining matches are listed under Stopped players.${mailTekst}`
+            : `${s.naam} stopped.${mailTekst}`)
+          : `${s.naam} was asked to stay in this competition.`,
+      })
+    } else {
+      setMelding({ ok: false, tekst: uitkomst.fout })
+    }
+    setVraag(null)
+    // Also after an error: another call may have handled the request already.
+    await onGewijzigd()
+    setBezig(false)
+  }
+
+  const knop = (kleur: string): React.CSSProperties => ({
+    background: 'transparent', border: `1px solid ${kleur}`, color: kleur, padding: '6px 12px', borderRadius: '6px',
+    fontSize: '13px', fontWeight: 700, cursor: 'pointer', maxWidth: '100%', overflowWrap: 'anywhere', textAlign: 'left',
+  })
+
   const groep = (titel: string, lijst: StopSpeler[]) => lijst.length > 0 && (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '14px', margin: 0 }}>{titel}</h3>
@@ -753,12 +806,53 @@ function StopPaneel({ wedstrijdId, spelers, primaryColor }: { wedstrijdId: strin
               ))}
             </ul>
           )}
+          {s.status === 'open' && !isDemo && (
+            vraag?.verzoekId === s.verzoek_id ? (
+              vraag.actie === 'bevestigen' ? (
+                <Bevestiging
+                  vraag={`Confirm that ${s.naam} stopped?`}
+                  details={"Their results so far stay in the standings. Their remaining matches still need a substitute or an absent result, which you arrange per round."}
+                  bevestigTekst="Confirm"
+                  bezig={bezig}
+                  onBevestig={() => handelAf(s, 'bevestigen')}
+                  onAnnuleer={() => setVraag(null)}
+                />
+              ) : (
+                <Bevestiging
+                  vraag={`Ask ${s.naam} to stay?`}
+                  details={`The request is declined. ${s.naam} stays a participant and sees this on their profile.`}
+                  bevestigTekst="Ask to stay"
+                  bezig={bezig}
+                  onBevestig={() => handelAf(s, 'afwijzen')}
+                  onAnnuleer={() => setVraag(null)}
+                />
+              )
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '4px' }}>
+                <button type="button" disabled={bezig || vraag !== null} style={knop('#B91C1C')}
+                  onClick={() => { setVraag({ verzoekId: s.verzoek_id, actie: 'bevestigen' }); setMelding(null) }}>
+                  Confirm that {s.naam} stopped
+                </button>
+                <button type="button" disabled={bezig || vraag !== null} style={knop('#1F5C99')}
+                  onClick={() => { setVraag({ verzoekId: s.verzoek_id, actie: 'afwijzen' }); setMelding(null) }}>
+                  Ask {s.naam} to stay
+                </button>
+              </div>
+            )
+          )}
         </div>
       ))}
     </div>
   )
   return (
     <div id="stop-verzoeken" style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '20px 24px', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {melding && (
+        <div role={melding.ok ? 'status' : 'alert'} style={melding.ok
+          ? { background: '#DCFCE7', border: '1px solid #BBF7D0', borderRadius: '8px', padding: '10px 14px', color: '#166534', fontSize: '14px', fontWeight: 600, overflowWrap: 'anywhere' }
+          : { background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '8px', padding: '10px 14px', color: '#DC2626', fontSize: '14px', overflowWrap: 'anywhere' }}>
+          {melding.ok ? '✓ ' : '⚠ '}{melding.tekst}
+        </div>
+      )}
       {groep('Players who asked to leave', spelers.filter(s => s.status === 'open'))}
       {groep('Stopped players', spelers.filter(s => s.status === 'afgehandeld'))}
     </div>

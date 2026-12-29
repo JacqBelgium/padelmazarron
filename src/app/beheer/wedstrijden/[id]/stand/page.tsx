@@ -7,7 +7,7 @@ import { useDemo } from '@/lib/useDemo'
 import TenantNav from '@/components/TenantNav'
 import { CompetitieNaam } from '@/components/TestBadge'
 import { useTenantContext } from '@/lib/TenantContext'
-import { forfaitTekst, forfaitTitel, geenTotalen, rangschik, telPunten, type PuntRij } from '@/lib/stand'
+import { forfaitTekst, forfaitTitel, geenTotalen, inStand, rangschik, STAND_STATUSSEN, telPunten, type PuntRij } from '@/lib/stand'
 import { soortVan } from '@/lib/competitie-soort'
 import { competitieSoortLabel } from '@/lib/labels'
 
@@ -49,13 +49,14 @@ export default function PuntenstandPage() {
     const { data: wedstrijd } = await supabase.from('wedstrijden').select('naam, competitie_soort').eq('id', id).maybeSingle()
     setWedstrijdNaam(wedstrijd?.naam ?? '')
     setTitel(competitieSoortLabel(soortVan(wedstrijd)))
-    // Every confirmed participant is listed; totals come from the punten rows (zeros when there are none).
+    // Every confirmed participant is listed, and a stopped participant with results so far (lib/stand.ts inStand);
+    // totals come from the punten rows (zeros when there are none).
     const [{ data: deelnemers }, { data: punten }] = await Promise.all([
       supabase
         .from('deelnames')
-        .select('speler_id, spelers(voornaam, achternaam)')
+        .select('speler_id, uitnodiging_status, spelers(voornaam, achternaam)')
         .eq('wedstrijd_id', id)
-        .eq('uitnodiging_status', 'bevestigd'),
+        .in('uitnodiging_status', STAND_STATUSSEN),
       supabase
         .from('punten')
         .select('speler_id, games_gewonnen, set_gewonnen, ronde_id, afwezig')
@@ -63,7 +64,7 @@ export default function PuntenstandPage() {
     ])
     const totalen = telPunten((punten ?? []) as PuntRij[])
     const alle = ((deelnemers ?? []) as any[])
-      .filter(d => d.spelers)
+      .filter(d => d.spelers && inStand(d, totalen))
       .map(d => ({
         speler_id: d.speler_id as string,
         naam: `${d.spelers.voornaam} ${d.spelers.achternaam}`,

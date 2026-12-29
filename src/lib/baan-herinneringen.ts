@@ -6,6 +6,9 @@
 // - dagen_over = eind_datum - today (Europe/Brussels), in whole days. Captain reminder when 0 <= dagen_over <= 4,
 //   Initiator summary when 0 <= dagen_over <= 2, nothing when dagen_over < 0. "<= N and not yet handled" also
 //   catches up after a missed day.
+// - A captain whose participation in the competition is no longer 'bevestigd' (for example a player who stopped)
+//   gets no captain reminder; the Initiator summary still lists the match. Listed only, never saved, so a new
+//   captain is still reminded.
 // - Only competitions with status Actief, rounds Open or Gepland, matches without a result and without a
 //   reservation with status 'gereserveerd'. Clubs with is_demo and test or demo competitions are skipped
 //   (listed, never saved).
@@ -48,6 +51,8 @@ export interface MatchInvoer {
   invallers: { speler_id: string; vervangt_speler_id: string | null }[]
 }
 export interface ReserveringInvoer { groep_id: string; status: string }
+// deelnames of the captains: a captain with a row whose status is not 'bevestigd' gets no captain reminder.
+export interface DeelnameInvoer { wedstrijd_id: string; speler_id: string; uitnodiging_status: string | null }
 export interface HerinneringRij {
   wedstrijd_id: string; ronde_nummer: number; match_nummer: number; type: HerinneringType
   status: HerinneringStatus; pogingen: number; geclaimd_op: string
@@ -63,6 +68,8 @@ export interface HerinneringInvoer {
   spelers: SpelerInvoer[]
   reserveringen: ReserveringInvoer[]
   herinneringen: HerinneringRij[]
+  // Optional: without it every captain counts as a participant (as before).
+  deelnames?: DeelnameInvoer[]
   // Dry run only: also plan for demo clubs and test or demo competitions. Never set on a real run.
   ook_test?: boolean
 }
@@ -116,6 +123,7 @@ export type GeplandeMail = CaptainMail | InitiatorMail
 export type OverslagReden =
   | 'demo' | 'test' // whole competition; listed only, never saved
   | 'geen_email' | 'geen_captain' // captain reminder; saved as status 'overgeslagen'
+  | 'captain_niet_deelnemer' // captain reminder; the captain's participation is not 'bevestigd'; listed only
   | 'al_verstuurd' | 'al_overgeslagen' | 'bezig' | 'max_pogingen' // already handled; listed only
 
 export interface Overslag {
@@ -184,6 +192,7 @@ function sleutelTekst(wedstrijdId: string, rondeNummer: number, matchNummer: num
 export function planHerinneringen(invoer: HerinneringInvoer): HerinneringPlan {
   const clubs = new Map(invoer.clubs.map((c) => [c.id, c]))
   const spelers = new Map(invoer.spelers.map((s) => [s.id, s]))
+  const deelnameStatus = new Map((invoer.deelnames ?? []).map((d) => [`${d.wedstrijd_id}|${d.speler_id}`, d.uitnodiging_status]))
   const gereserveerd = new Set(invoer.reserveringen.filter((r) => r.status === 'gereserveerd').map((r) => r.groep_id))
   const rijen = new Map(invoer.herinneringen.map((r) => [sleutelTekst(r.wedstrijd_id, r.ronde_nummer, r.match_nummer, r.type), r]))
   const matchesPerRonde = new Map<string, MatchInvoer[]>()
@@ -232,8 +241,14 @@ export function planHerinneringen(invoer: HerinneringInvoer): HerinneringPlan {
         // Captain reminder.
         const captainRij = rijen.get(sleutelTekst(w.id, r.ronde_nummer, m.baan_nummer, 'captain_4d'))
         const captainClaim = claimUitkomst(captainRij, invoer.nu)
+        const captainDeelname = captain ? deelnameStatus.get(`${w.id}|${captain.id}`) : undefined
+        const captainGestopt = captainDeelname !== undefined && captainDeelname !== 'bevestigd'
         let captainStatus: CaptainStatusInSamenvatting
-        if (captainOntbreekt) {
+        if (captainGestopt) {
+          // Not saved: the Initiator may still change the captain, and the new captain is then reminded.
+          captainStatus = 'niet_herinnerd'
+          overgeslagen.push({ reden: 'captain_niet_deelnemer', opslaan: false, wedstrijd_id: w.id, competitie, type: 'captain_4d', sleutel: sleutel('captain_4d') })
+        } else if (captainOntbreekt) {
           captainStatus = captainOntbreekt
           overgeslagen.push(captainClaim.claimbaar
             ? { reden: captainOntbreekt, opslaan: true, wedstrijd_id: w.id, competitie, type: 'captain_4d', sleutel: sleutel('captain_4d'), poging: captainClaim.poging }

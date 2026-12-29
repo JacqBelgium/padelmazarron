@@ -81,18 +81,18 @@ export async function resterendeMatches(admin: SupabaseClient, wedstrijdId: stri
 export async function stopSpelers(admin: SupabaseClient, wedstrijdId: string, { metReden }: { metReden: boolean }): Promise<StopSpeler[]> {
   const { data: rijen, error } = await admin
     .from('stop_verzoeken')
-    .select('speler_id, status, reden, aangevraagd_op')
+    .select('id, speler_id, status, reden, aangevraagd_op')
     .eq('wedstrijd_id', wedstrijdId)
     .in('status', ['open', 'afgehandeld'])
     .order('aangevraagd_op', { ascending: false })
   if (error) throw error
 
-  const perSpeler = new Map<string, { status: 'open' | 'afgehandeld'; reden: string | null; aangevraagd_op: string | null }>()
+  const perSpeler = new Map<string, { verzoek_id: string; status: 'open' | 'afgehandeld'; reden: string | null; aangevraagd_op: string | null }>()
   for (const rij of rijen ?? []) {
     const id = rij.speler_id as string
     const huidig = perSpeler.get(id)
     if (!huidig || (huidig.status !== 'open' && rij.status === 'open')) {
-      perSpeler.set(id, { status: rij.status as 'open' | 'afgehandeld', reden: (rij.reden as string | null) ?? null, aangevraagd_op: (rij.aangevraagd_op as string | null) ?? null })
+      perSpeler.set(id, { verzoek_id: rij.id as string, status: rij.status as 'open' | 'afgehandeld', reden: (rij.reden as string | null) ?? null, aangevraagd_op: (rij.aangevraagd_op as string | null) ?? null })
     }
   }
   if (perSpeler.size === 0) return []
@@ -110,7 +110,7 @@ export async function stopSpelers(admin: SupabaseClient, wedstrijdId: string, { 
     const matches = resterend.get(id) ?? []
     if (v.status === 'afgehandeld' && matches.length === 0) continue
     lijst.push({
-      speler_id: id, naam: naamPerId.get(id) ?? 'Unknown player', status: v.status, aangevraagd_op: v.aangevraagd_op,
+      verzoek_id: v.verzoek_id, speler_id: id, naam: naamPerId.get(id) ?? 'Unknown player', status: v.status, aangevraagd_op: v.aangevraagd_op,
       ...(metReden ? { reden: v.reden } : {}), resterend: matches,
     })
   }

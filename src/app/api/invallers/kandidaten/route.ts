@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isIngelogd } from '@/lib/api-auth'
 import {
-  adminClient, bevestigdeDeelnemers, fout, toegangMetRol, isUuid, laadMatchContext, laadNiveausMetProfiel,
+  adminClient, bevestigdeDeelnemers, fout, gestopteSpelers, toegangMetRol, isUuid, laadMatchContext, laadNiveausMetProfiel,
   niveauRelatie, spelersInRonde, sportVanWedstrijd,
 } from '@/lib/invallers'
 import { magNiveauZien, weergaveUit, zichtbaarNiveau } from '@/lib/niveau-deling'
@@ -44,12 +44,13 @@ export async function GET(request: NextRequest) {
 
     if (!ctx.geplandeSpelers.includes(afwezigeId)) return fout('geen_speler_in_match', 422)
 
-    const [deelnemers, inRonde, sport] = await Promise.all([
+    const [deelnemers, inRonde, gestopt, sport] = await Promise.all([
       bevestigdeDeelnemers(admin, ctx.wedstrijdId),
       spelersInRonde(admin, ctx.rondeId),
+      gestopteSpelers(admin, ctx.wedstrijdId),
       sportVanWedstrijd(admin, ctx.wedstrijdId, ctx.clubId),
     ])
-    if (!inRonde) return fout('serverfout', 500)
+    if (!inRonde || !gestopt) return fout('serverfout', 500)
 
     // (a) Waiting list of this competition, linked to a spelers row.
     const { data: wachtlijst, error: wachtFout } = await admin
@@ -77,8 +78,9 @@ export async function GET(request: NextRequest) {
     }
 
     // Same exclusions for both sources, so every candidate can also be saved by POST /api/invallers.
-    // Each speler appears once: as 'wachtlijst' when on the waiting list, otherwise as 'club'.
-    const toegestaan = clubSpelers.filter(s => s.id !== afwezigeId && !deelnemers.has(s.id) && !inRonde.has(s.id))
+    // Each speler appears once: as 'wachtlijst' when on the waiting list, otherwise as 'club'. A player who stopped
+    // in this competition (confirmed request to leave) is never offered.
+    const toegestaan = clubSpelers.filter(s => s.id !== afwezigeId && !deelnemers.has(s.id) && !inRonde.has(s.id) && !gestopt.has(s.id))
 
     const niveaus = await laadNiveausMetProfiel(admin, [afwezigeId, ...toegestaan.map(s => s.id)], sport)
     const afwezigNiveau = niveaus.get(afwezigeId)?.niveau ?? null

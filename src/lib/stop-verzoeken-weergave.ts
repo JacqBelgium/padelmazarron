@@ -15,6 +15,8 @@ export type RestMatch = {
 // status 'open': asked to leave, not answered yet. 'afgehandeld': the Initiator confirmed the player stopped; listed
 // only while matches remain. reden: only from the competition route, for the competition page.
 export type StopSpeler = {
+  // The request shown: the open one, or the newest handled one. Used by the confirm and decline buttons.
+  verzoek_id: string
   speler_id: string
   naam: string
   status: 'open' | 'afgehandeld'
@@ -76,5 +78,24 @@ export async function laadStopActies(wedstrijdId?: string): Promise<Record<strin
     return overzicht
   } catch {
     return {}
+  }
+}
+
+export type StopAfhandeling = { ok: true; mail?: 'verstuurd' | 'niet_verstuurd' | 'overgeslagen' } | { ok: false; status: number; fout: string }
+
+// Confirm ('bevestigen') or decline ('afwijzen') one open request. Never throws.
+export async function handelStopVerzoekAf(wedstrijdId: string, verzoekId: string, actie: 'bevestigen' | 'afwijzen'): Promise<StopAfhandeling> {
+  try {
+    const response = await fetch(`/api/wedstrijden/${encodeURIComponent(wedstrijdId)}/stop-verzoeken/${encodeURIComponent(verzoekId)}/${actie}`, {
+      method: 'POST', cache: 'no-store',
+    })
+    const data = await response.json().catch(() => null) as { ok?: unknown; mail?: unknown; fout?: unknown } | null
+    if (response.ok && data?.ok === true) {
+      const mail = data.mail === 'verstuurd' || data.mail === 'niet_verstuurd' || data.mail === 'overgeslagen' ? data.mail : undefined
+      return { ok: true, mail }
+    }
+    return { ok: false, status: response.status, fout: typeof data?.fout === 'string' ? data.fout : 'Could not handle the request. Please try again.' }
+  } catch {
+    return { ok: false, status: 0, fout: 'Could not handle the request. Please try again.' }
   }
 }

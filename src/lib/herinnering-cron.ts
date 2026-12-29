@@ -123,6 +123,16 @@ export async function laadHerinneringInvoer(admin: SupabaseClient, { vandaag, nu
     spelers.push(...((data ?? []) as HerinneringInvoer['spelers']))
   }
 
+  // The captains' participation: a captain who is no longer 'bevestigd' (stopped) gets no captain reminder.
+  const captainIds = Array.from(new Set(matches.map((m) => m.captain_speler_id).filter((id): id is string => !!id)))
+  const metRondes = new Set(rondes.map((r) => r.wedstrijd_id))
+  const deelnames: NonNullable<HerinneringInvoer['deelnames']> = []
+  for (const ids of stukken(captainIds)) {
+    const { data, error } = await admin.from('deelnames').select('wedstrijd_id, speler_id, uitnodiging_status').in('speler_id', ids)
+    if (error) throw error
+    deelnames.push(...((data ?? []) as NonNullable<HerinneringInvoer['deelnames']>).filter((d) => metRondes.has(d.wedstrijd_id)))
+  }
+
   const reserveringen: HerinneringInvoer['reserveringen'] = []
   for (const ids of stukken(matches.map((m) => m.id))) {
     const { data, error } = await admin.from('baanreserveringen').select('groep_id, status').in('groep_id', ids)
@@ -142,7 +152,7 @@ export async function laadHerinneringInvoer(admin: SupabaseClient, { vandaag, nu
     herinneringen.push(...((data ?? []) as HerinneringRij[]))
   }
 
-  return { ...basis, rondes, matches, spelers, reserveringen, herinneringen }
+  return { ...basis, rondes, matches, spelers, reserveringen, herinneringen, deelnames }
 }
 
 // ── Sending ───────────────────────────────────────────────

@@ -14,6 +14,7 @@ const FOUTMELDINGEN: Record<string, string> = {
   heeft_al_invaller: 'This player already has a substitute.',
   al_in_ronde: 'This player already plays in this round.',
   is_deelnemer: 'This player takes part in this competition.',
+  is_gestopt: 'This player stopped in this competition.',
   niveau_verschilt: 'The levels are not the same.',
   niveau_onbekend_bevestigen: 'Please confirm the level first.',
 }

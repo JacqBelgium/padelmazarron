@@ -1,7 +1,7 @@
 import { createClient as createAdmin } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { korteAchternamenVoorWedstrijd, weergaveNaam } from '@/lib/korte-naam'
-import { geenTotalen, rangschik, telPunten, type PuntRij } from '@/lib/stand'
+import { geenTotalen, inStand, rangschik, STAND_STATUSSEN, telPunten, type PuntRij } from '@/lib/stand'
 import { soortVan } from '@/lib/competitie-soort'
 import { competitieSoortLabel } from '@/lib/labels'
 
@@ -45,13 +45,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ wedstrijd: wedstrijd?.naam ?? '', organisatie, datum: wedstrijd?.datum_van ?? '', gestart: false, titel: '', rijen: [] })
   }
 
-  // Every confirmed participant is listed; totals come from the punten rows (zeros when there are none).
+  // Every confirmed participant is listed, and a stopped participant with results so far (lib/stand.ts inStand);
+  // totals come from the punten rows (zeros when there are none).
   const [{ data: deelnemers }, { data: punten }] = await Promise.all([
     admin
       .from('deelnames')
-      .select('speler_id, spelers(voornaam)')
+      .select('speler_id, uitnodiging_status, spelers(voornaam)')
       .eq('wedstrijd_id', wedstrijd_id)
-      .eq('uitnodiging_status', 'bevestigd'),
+      .in('uitnodiging_status', STAND_STATUSSEN),
     admin
       .from('punten')
       .select('speler_id, games_gewonnen, set_gewonnen, ronde_id, afwezig')
@@ -63,7 +64,7 @@ export async function GET(request: NextRequest) {
   const totalen = telPunten((punten ?? []) as PuntRij[])
 
   const alle = ((deelnemers ?? []) as any[])
-    .filter(d => d.spelers)
+    .filter(d => d.spelers && inStand(d, totalen))
     .map(d => ({
       naam: weergaveNaam(d.spelers.voornaam, korteNamen.get(d.speler_id)),
       ...(totalen.get(d.speler_id) ?? geenTotalen()),

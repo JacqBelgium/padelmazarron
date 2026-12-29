@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { isIngelogd } from '@/lib/api-auth'
 import {
-  adminClient, bevestigdeDeelnemers, fout, toegangsFout, isUuid, laadMatchContext, laadNiveaus,
+  adminClient, bevestigdeDeelnemers, fout, gestopteSpelers, toegangsFout, isUuid, laadMatchContext, laadNiveaus,
   niveauRelatie, spelersInRonde, sportVanWedstrijd, zonderUitslag,
 } from '@/lib/invallers'
 
@@ -59,12 +59,14 @@ export async function POST(request: NextRequest) {
     if (!kandidaat) return fout('kandidaat_niet_gevonden', 404)
     if (kandidaat.club_id !== ctx.clubId) return fout('andere_club', 422)
 
-    const [deelnemers, inRonde] = await Promise.all([
+    const [deelnemers, inRonde, gestopt] = await Promise.all([
       bevestigdeDeelnemers(admin, ctx.wedstrijdId),
       spelersInRonde(admin, ctx.rondeId),
+      gestopteSpelers(admin, ctx.wedstrijdId),
     ])
-    if (!inRonde) return fout('serverfout', 500)
+    if (!inRonde || !gestopt) return fout('serverfout', 500)
     if (deelnemers.has(kandidaatId)) return fout('is_deelnemer', 422)
+    if (gestopt.has(kandidaatId)) return fout('is_gestopt', 422)
     if (inRonde.has(kandidaatId)) return fout('al_in_ronde', 409)
 
     // 4. No substitute yet for this player in this group

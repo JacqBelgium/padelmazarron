@@ -1,3 +1,13 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Round page: the target of a #match-, #invaller- or #uitkomst- link is briefly highlighted (lib/useDoelFlits.ts). */
+@keyframes doel-flits {
+  0%, 30% { background-color: #FEF08A; box-shadow: 0 0 0 4px #FEF08A; }
+  100% { box-shadow: 0 0 0 4px rgba(254, 240, 138, 0); }
+}
+.doel-flits { animation: doel-flits 1.6s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .doel-flits { animation: none; outline: 3px solid #FACC15; outline-offset: 2px; }
+}

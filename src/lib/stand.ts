@@ -65,3 +65,15 @@ export function rangschik<T extends Totalen & { naam: string }>(rijen: T[]): (T 
   })
   return resultaat
 }
+
+// The participation statuses the standings read. A player who stopped in an Actief competition is 'afgemeld' but
+// keeps their results so far; a player who left a Concept competition is 'afgemeld' too, but has no points rows.
+export const STAND_STATUSSEN = ['bevestigd', 'afgemeld']
+
+// Who is listed: every confirmed participant, and a stopped participant ('afgemeld') with at least one points row in
+// this competition (totalen from telPunten over the non-substitute points rows). Nothing else changes: the row
+// looks exactly like any other participant's.
+export function inStand(deelname: { speler_id: string; uitnodiging_status: string | null }, totalen: Map<string, Totalen>) {
+  if (deelname.uitnodiging_status === 'bevestigd') return true
+  return deelname.uitnodiging_status === 'afgemeld' && totalen.has(deelname.speler_id)
+}
