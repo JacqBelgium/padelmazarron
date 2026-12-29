@@ -176,3 +176,14 @@ export interface PubliekeStandRij {
   geslacht: Geslacht; totaal_games: number
   totaal_sets: number; rondes_gespeeld: number
 }
+
+// A player's request to leave an Actief competition (created in the home app). Service role only. One open request
+// per player per competition. reden: only for the Initiator and club admins on the competition page.
+export interface StopVerzoek {
+  id: string; wedstrijd_id: string; speler_id: string; profiel_id: string | null
+  reden: string | null
+  status: 'open' | 'afgehandeld' | 'ingetrokken' | 'afgewezen'
+  aangevraagd_op: string; afgehandeld_op: string | null
+  afgehandeld_door: string | null // auth user id
+  laatste_mail_op: string | null
+}

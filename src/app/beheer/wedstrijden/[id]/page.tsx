@@ -17,6 +17,8 @@ import { MAX_UITNODIGINGEN_PER_KEER, uitnodigingStatusLabel, type UitnodigingSta
 import type { UitnodigingResultaat } from '@/app/api/uitnodigingen/stuur/route'
 import { laadOpenProblemen, problemenTekst, type OpenProbleem } from '@/lib/problemen-weergave'
 import { laadPlaatsVrij, plaatsVrijTekst, type PlaatsVrij } from '@/lib/wachtlijst-weergave'
+import { datumKort, laadStopActies, laadStopSpelers, stopGestoptTekst, stopOpenTekst, type StopActie, type StopSpeler } from '@/lib/stop-verzoeken-weergave'
+import { rondeStatusLabel } from '@/lib/ronde-weergave'
 import { aantalRondesVan, leesGroepschatLink, legeInstellingen, naarPayload, pasVeldAan, waardenUitWedstrijd, wedstrijdSamenvatting, type InstellingenWaarden } from '@/lib/wedstrijd-instellingen'
 
 type DeelnameMetSpeler = Deelname & {
@@ -39,6 +41,10 @@ export default function WedstrijdBeheerPage() {
   const [plaatsVrij, setPlaatsVrij] = useState<PlaatsVrij | null>(null)
   // Player (speler id) whose move from the waiting list is being confirmed.
   const [toevoegVraag, setToevoegVraag] = useState<string | null>(null)
+  // Actief: players who asked to leave or stopped, with their remaining matches (and the reason, for this page only),
+  // and the Action needed lines for them (not for demo/test). Admin page only.
+  const [stopSpelers, setStopSpelers] = useState<StopSpeler[]>([])
+  const [stopActie, setStopActie] = useState<StopActie | null>(null)
   // Per player: is a level known for the competition's sport? Only true/false, never the level itself.
   const [niveaus, setNiveaus] = useState<Map<string, NiveauStatus>>(new Map())
   const [sortering, setSortering] = useState<'naam' | 'niveau'>('naam')
@@ -70,6 +76,8 @@ export default function WedstrijdBeheerPage() {
 
   useEffect(() => {
     laadData(); laadUitnodigingen(); laadNiveauStatus(); laadPlaatsVrijHier()
+    laadStopSpelers(id).then(setStopSpelers)
+    laadStopActies(id).then(acties => setStopActie(acties[id] ?? null))
     laadOpenProblemen(id).then(open => { if (open) setProblemen(open) })
   }, [])
 
@@ -476,6 +484,24 @@ export default function WedstrijdBeheerPage() {
           </a>
         )}
 
+        {wedstrijd.status === 'Actief' && stopActie && (
+          // Admin page only: requests to leave and stopped players with matches to arrange. Names and counts only.
+          <a href="#stop-verzoeken"
+            style={{ display: 'block', background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '16px 20px', marginBottom: '24px', textDecoration: 'none' }}>
+            <span style={{ display: 'block', color: '#B91C1C', fontWeight: 800, fontSize: '15px' }}>Action needed</span>
+            {stopActie.open.map(naam => (
+              <span key={`open-${naam}`} style={{ display: 'block', color: '#7F1D1D', fontSize: '13px', marginTop: '2px', overflowWrap: 'anywhere' }}>{stopOpenTekst(naam, wedstrijd.naam)}</span>
+            ))}
+            {stopActie.gestopt.map(s => (
+              <span key={`gestopt-${s.naam}`} style={{ display: 'block', color: '#7F1D1D', fontSize: '13px', marginTop: '2px', overflowWrap: 'anywhere' }}>{stopGestoptTekst(s.naam, s.aantal)}</span>
+            ))}
+          </a>
+        )}
+
+        {wedstrijd.status === 'Actief' && stopSpelers.length > 0 && (
+          <StopPaneel wedstrijdId={id} spelers={stopSpelers} primaryColor={primaryColor} />
+        )}
+
         {wedstrijd.status === 'Actief' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '16px', marginBottom: '24px' }}>
             {[
@@ -697,6 +723,44 @@ export default function WedstrijdBeheerPage() {
         </div>
 
       </div>
+    </div>
+  )
+}
+
+// Players who asked to leave (open requests) and stopped players (handled) with their remaining matches. The reason
+// is shown only here, on this admin page.
+function StopPaneel({ wedstrijdId, spelers, primaryColor }: { wedstrijdId: string; spelers: StopSpeler[]; primaryColor: string }) {
+  const groep = (titel: string, lijst: StopSpeler[]) => lijst.length > 0 && (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <h3 style={{ color: primaryColor, fontWeight: 800, fontSize: '14px', margin: 0 }}>{titel}</h3>
+      {lijst.map(s => (
+        <div key={s.speler_id} style={{ border: '1px solid #FDE68A', background: '#FFFBEB', borderRadius: '8px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+          <span style={{ fontWeight: 700, color: primaryColor, fontSize: '14px', overflowWrap: 'anywhere' }}>{s.naam}</span>
+          {s.status === 'open' && s.aangevraagd_op && <span style={{ color: '#6B7280', fontSize: '12px' }}>Asked on {datumKort(s.aangevraagd_op)}</span>}
+          {s.status === 'open' && s.reden && (
+            <span style={{ color: '#374151', fontSize: '13px', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>Reason: {s.reden}</span>
+          )}
+          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 600 }}>
+            {s.resterend.length} {s.resterend.length === 1 ? 'match' : 'matches'} without a result
+          </span>
+          {s.resterend.length > 0 && (
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {s.resterend.map(m => (
+                <li key={m.groep_id} style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', fontSize: '13px', color: '#374151' }}>
+                  <span>Round {m.ronde_nummer} ({rondeStatusLabel(m.ronde_status)}), match {m.baan_nummer}{m.captain ? ', captain' : ''}</span>
+                  <a href={`/beheer/wedstrijden/${wedstrijdId}/rondes/${m.ronde_id}#match-${m.groep_id}`} style={{ color: '#1F5C99', fontWeight: 700, textDecoration: 'underline' }}>Open round</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+  return (
+    <div id="stop-verzoeken" style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', padding: '20px 24px', marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {groep('Players who asked to leave', spelers.filter(s => s.status === 'open'))}
+      {groep('Stopped players', spelers.filter(s => s.status === 'afgehandeld'))}
     </div>
   )
 }

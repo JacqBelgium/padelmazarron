@@ -15,6 +15,7 @@ import BaanReservering, { type LocatieKeuze } from '@/components/BaanReservering
 import type { Baanreservering } from '@/lib/baanreservering'
 import ActieNodig, { CaptainLink, MatchActies, captainVastVan, heeftEigenCaptainKnop, type CaptainStatus } from '@/components/ActieNodig'
 import { laadCaptainKeuze, laadOpenProblemen, type OpenProbleem } from '@/lib/problemen-weergave'
+import { laadStopSpelers, type StopSpeler } from '@/lib/stop-verzoeken-weergave'
 
 interface RondeInfo { id: string; wedstrijd_id: string; ronde_nummer: number; status: string; start_datum: string | null; eind_datum: string | null }
 interface VolgendeRonde { id: string; status: string; heeftUitslagen: boolean }
@@ -49,7 +50,10 @@ export default function RondeUitslagPage() {
   const [rondeMelding, setRondeMelding] = useState<{ ok: boolean; tekst: string } | null>(null)
   const [wedstrijdNaam, setWedstrijdNaam] = useState('')
   // Open 'Close round' confirmation with the number of matches without results (counted when it opens).
-  const [sluitVraag, setSluitVraag] = useState<{ zonderUitslag: number } | null>(null)
+  // stopper: the round still has a match with a player who asked to leave or stopped (closing gives the others 0).
+  const [sluitVraag, setSluitVraag] = useState<{ zonderUitslag: number; stopper: boolean } | null>(null)
+  // Players who asked to leave or stopped, with only their remaining matches in this round (no reason).
+  const [stopSpelers, setStopSpelers] = useState<StopSpeler[]>([])
   // Court reservations per match (groep id) and the organization's locations for the reservation form.
   const [reserveringen, setReserveringen] = useState<Record<string, Baanreservering>>({})
   const [locaties, setLocaties] = useState<LocatieKeuze[]>([])
@@ -68,6 +72,12 @@ export default function RondeUitslagPage() {
   const rondeId = params.rondeId as string
 
   useEffect(() => { laadData(); laadInvoerder(); laadReserveringen(); laadLocaties(); laadProblemen() }, [])
+
+  async function laadStop() {
+    const lijst = await laadStopSpelers(params.id as string, rondeId)
+    setStopSpelers(lijst)
+    return lijst
+  }
 
   async function laadProblemen() {
     const open = await laadOpenProblemen(params.id as string)
@@ -110,6 +120,8 @@ export default function RondeUitslagPage() {
   }
 
   async function laadData() {
+    // The stop blocks follow every reload (a substitute, a result or a captain change can end them).
+    void laadStop()
     const { data: rondeData, error } = await supabase
       .from('rondes')
       .select('id, wedstrijd_id, ronde_nummer, status, start_datum, eind_datum, wedstrijden(naam, status, forfait_games, games_per_wedstrijd)')
@@ -187,7 +199,8 @@ export default function RondeUitslagPage() {
     setRondeMelding(null)
     const { matches: actueel, fout } = await laadMatches(supabase, [rondeId])
     if (fout) { setRondeMelding({ ok: false, tekst: 'Could not load the matches.' }); return }
-    setSluitVraag({ zonderUitslag: actueel.filter(m => m.uitslag && !heeftUitkomst(m)).length })
+    const stop = await laadStop()
+    setSluitVraag({ zonderUitslag: actueel.filter(m => m.uitslag && !heeftUitkomst(m)).length, stopper: stop.length > 0 })
   }
 
   // Step 2 (after Confirm): the matches are counted again, so a result entered in between is kept.
@@ -369,11 +382,17 @@ export default function RondeUitslagPage() {
             <Bevestiging
               vraag={`Close Round ${ronde.ronde_nummer}?`}
               competitie={wedstrijdNaam}
-              details={sluitVraag.zonderUitslag === 0
-                ? 'All matches have results. The round is closed and the next round opens.'
-                : `${sluitVraag.zonderUitslag} ${sluitVraag.zonderUitslag === 1 ? 'match' : 'matches'} without results will be closed as both teams absent, with 0 points for all four players. The next round opens.`}
+              details={<>
+                {sluitVraag.stopper && (
+                  <strong style={{ display: 'block', marginBottom: '4px' }}>This round still has a match with a stopped player. Closing it gives the other players 0. Arrange a substitute or mark the player absent first.</strong>
+                )}
+                {sluitVraag.zonderUitslag === 0
+                  ? 'All matches have results. The round is closed and the next round opens.'
+                  : `${sluitVraag.zonderUitslag} ${sluitVraag.zonderUitslag === 1 ? 'match' : 'matches'} without results will be closed as both teams absent, with 0 points for all four players. The next round opens.`}
+              </>}
+              bevestigTekst={sluitVraag.stopper ? 'Close anyway' : 'Confirm'}
               bezig={rondeBezig}
-              gevaarlijk={sluitVraag.zonderUitslag > 0}
+              gevaarlijk={sluitVraag.zonderUitslag > 0 || sluitVraag.stopper}
               onBevestig={sluitRonde}
               onAnnuleer={() => setSluitVraag(null)}
             />
@@ -417,6 +436,9 @@ export default function RondeUitslagPage() {
           const probleem = problemen[match.id] ?? null
           const status = captainStatus[match.id] ?? null
           const kiezen = captainKiezen === match.id
+          const stoppers = stopSpelers
+            .map(s => ({ speler: s, match: s.resterend.find(m => m.groep_id === match.id) }))
+            .filter((x): x is { speler: StopSpeler; match: NonNullable<typeof x.match> } => !!x.match)
           return (
           <MatchFormulier
             // Remount when the stored result changes, so the inputs show the saved values.
@@ -432,6 +454,16 @@ export default function RondeUitslagPage() {
             onInvallerGewijzigd={laadData}
             captainActie={!kiezen && !heeftEigenCaptainKnop(probleem, status, captainVast) && (
               <CaptainLink alleenLezen={isDemo} captainVast={captainVast} onKlik={() => setCaptainKiezen(match.id)} />
+            )}
+            stopBlok={stoppers.length > 0 && (
+              <StopBlok
+                matchId={match.id}
+                stoppers={stoppers.map(x => ({ naam: x.speler.naam, status: x.speler.status, captain: x.match.captain }))}
+                invoerOpen={invoerOpen && !isDemo}
+                bewerkbaar={bewerkbaar}
+                kanCaptainWijzigen={!isDemo && !captainVast}
+                onCaptain={() => setCaptainKiezen(match.id)}
+              />
             )}
           >
             <BaanReservering
@@ -481,7 +513,33 @@ function opgeslagenForfait(match: MatchInfo, standaard: number) {
   return standaard
 }
 
-function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd, captainActie, children }: {
+// A player who asked to leave or stopped still plays this match: points to the existing tools only. Substitutes and
+// 'Player absent' need an open round (Open or Volledig); the captain can also be changed in a planned round.
+function StopBlok({ matchId, stoppers, invoerOpen, bewerkbaar, kanCaptainWijzigen, onCaptain }: {
+  matchId: string
+  stoppers: { naam: string; status: 'open' | 'afgehandeld'; captain: boolean }[]
+  invoerOpen: boolean
+  bewerkbaar: boolean
+  kanCaptainWijzigen: boolean
+  onCaptain: () => void
+}) {
+  const link = { color: '#1F5C99', fontSize: '12px', fontWeight: 700, textDecoration: 'underline', background: 'none', border: 'none', padding: 0, cursor: 'pointer', width: 'auto' } as const
+  return (
+    <div role="note" style={{ background: '#FEF9C3', border: '1px solid #FDE68A', borderRadius: '8px', padding: '10px 12px', margin: '0 0 12px 0', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      {stoppers.map(s => (
+        <div key={s.naam} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', minWidth: 0 }}>
+          <span style={{ color: '#854D0E', fontSize: '13px', fontWeight: 700, overflowWrap: 'anywhere' }}>{s.status === 'open' ? `${s.naam} asked to leave` : `${s.naam} stopped`}</span>
+          {invoerOpen && <a href={`#invaller-${matchId}`} style={link}>Find a substitute</a>}
+          {bewerkbaar && <a href={`#uitkomst-${matchId}`} style={link}>Mark absent</a>}
+          {s.captain && kanCaptainWijzigen && <button type="button" onClick={onCaptain} style={link}>Change captain</button>}
+          {!invoerOpen && !bewerkbaar && <span style={{ color: '#854D0E', fontSize: '12px' }}>A substitute or an absent result can be entered once this round opens.</span>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgeschakeld, opslaan, melding, onOpslaan, onInvallerGewijzigd, captainActie, stopBlok, children }: {
   match: MatchInfo
   forfaitGames: number
   totaalGames: number | null
@@ -493,6 +551,8 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
   onInvallerGewijzigd: () => Promise<void>
   // Shown next to the Captain line: the 'Change captain' link, when no other block offers it.
   captainActie?: React.ReactNode
+  // The yellow 'asked to leave' / 'stopped' block, shown under the teams.
+  stopBlok?: React.ReactNode
   children?: React.ReactNode
 }) {
   const opgeslagenUitkomst: Uitkomst = isUitkomst(match.status) ? match.status : 'gespeeld'
@@ -561,7 +621,7 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
   )
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
+    <div id={`match-${match.id}`} style={{ background: '#ffffff', border: '1px solid #E5E7EB', borderRadius: '12px', overflow: 'hidden' }}>
       <div style={{ background: primaryColor, padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ color: secondaryColor, fontWeight: 700, fontSize: '13px' }}>Match {match.baan_nummer}{metInvaller ? ' (with substitute)' : ''}</span>
         {label && <span style={{ color: 'rgba(255,255,255,0.8)', fontSize: '12px', fontWeight: 600 }}>{label}</span>}
@@ -576,7 +636,10 @@ function MatchFormulier({ match, forfaitGames, totaalGames, bewerkbaar, uitgesch
             </span>
           )}
         </p>
-        <InvallerBeheer match={match} magToewijzen={magInvallerToewijzen} magVerwijderen={magInvallerVerwijderen} onGewijzigd={onInvallerGewijzigd} />
+        {stopBlok}
+        <div id={`invaller-${match.id}`}>
+          <InvallerBeheer match={match} magToewijzen={magInvallerToewijzen} magVerwijderen={magInvallerVerwijderen} onGewijzigd={onInvallerGewijzigd} />
+        </div>
         {u ? (
           <form
             onSubmit={e => { e.preventDefault(); onOpslaan({ uitkomst, g1, g2, forfait, afwezige }) }}
