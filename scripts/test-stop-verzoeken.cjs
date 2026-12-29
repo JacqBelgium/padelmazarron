@@ -176,6 +176,28 @@ test('Action needed: demo club, demo/test names and competitions that are not Ac
   assert.ok(!tekst.includes(REDEN) && !tekst.includes('never shown'))
 })
 
+test('stopped = handled request AND not bevestigd: a player added back is not listed anywhere; an open request is unaffected', async () => {
+  const rij = { id: W, naam: 'Winter', status: 'Actief', club_id: C }
+  // Bob (handled) is afgemeld: listed, counted.
+  data()
+  staat.db.deelnames = [{ wedstrijd_id: W, speler_id: 's2', uitnodiging_status: 'afgemeld' }]
+  assert.deepEqual((await stopSpelers(client, W, { metReden: false })).map(s => [s.naam, s.status]), [['Ann Lee', 'open'], ['Bob Ray', 'afgehandeld']])
+  assert.deepEqual((await stopActieOverzicht(client, [rij]))[W].gestopt, [{ naam: 'Bob Ray', aantal: 1 }])
+  // Bob was added back (bevestigd again): not under Stopped players, not in Action needed, not on the round page.
+  // Ann's open request stays, even though she is bevestigd, and her older handled request does not matter.
+  staat.db.deelnames = [{ wedstrijd_id: W, speler_id: 's2', uitnodiging_status: 'bevestigd' }, { wedstrijd_id: W, speler_id: 's1', uitnodiging_status: 'bevestigd' }]
+  assert.deepEqual((await stopSpelers(client, W, { metReden: false })).map(s => [s.naam, s.status]), [['Ann Lee', 'open']])
+  assert.deepEqual(await stopActieOverzicht(client, [rij]), { [W]: { naam: 'Winter', open: ['Ann Lee'], gestopt: [] } })
+  const ronde = await competitieRoute.GET(new Request(`https://comp.test/api/wedstrijden/${W}/stop-verzoeken?ronde_id=${R2}`), { params: { id: W } })
+  assert.deepEqual((await ronde.json()).spelers.map(s => s.naam), ['Ann Lee'])
+  // Bevestigd in ANOTHER competition does not count.
+  staat.db.deelnames = [{ wedstrijd_id: U(99), speler_id: 's2', uitnodiging_status: 'bevestigd' }]
+  assert.ok((await stopSpelers(client, W, { metReden: false })).some(s => s.naam === 'Bob Ray'))
+  // A database error on that lookup is an error, never a list.
+  staat.fouten.deelnames = { code: 'XX000', message: 'boom' }
+  await assert.rejects(stopSpelers(client, W, { metReden: false }))
+})
+
 test('competition route: the full list with the reason; ?ronde_id only that round and without the reason', async () => {
   data()
   const vraag = async (q = '') => {

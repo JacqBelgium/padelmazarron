@@ -391,6 +391,21 @@ test('substitutes: a player who stopped in this competition is never offered and
   staat.db.stop_verzoeken.find(v => v.id === V1).status = 'afgewezen'
   const weer = await kandidatenRoute.GET(new Request(`https://comp.test/api/invallers/kandidaten?groep_id=${U(50)}&speler_id=${U(51)}`))
   assert.ok((await weer.json()).kandidaten.some(k => k.id === U(61)))
+  // Stopped = handled AND not bevestigd: Ann added back (bevestigd again) is no longer on the stopped list, and an
+  // afgemeld player with a handled request is.
+  staat.db.stop_verzoeken.find(v => v.id === V1).status = 'afgehandeld'
+  const ann = staat.db.deelnames.find(d => d.id === 'd1')
+  ann.speler_id = U(61)
+  assert.equal(ann.uitnodiging_status, 'afgemeld')
+  assert.deepEqual([...await invallers.gestopteSpelers(client, W)], [U(61)])
+  ann.uitnodiging_status = 'bevestigd'
+  assert.deepEqual([...await invallers.gestopteSpelers(client, W)], [])
+  // As a participant she is still not a candidate, but for that reason (is_deelnemer), not as a stopped player.
+  const deelnemer = await invallerRoute.POST(new Request('https://comp.test/api/invallers', {
+    method: 'POST', body: JSON.stringify({ groep_id: U(50), afwezige_speler_id: U(51), kandidaat_id: U(61) }),
+  }))
+  assert.equal((await deelnemer.json()).code, 'is_deelnemer')
+  ann.uitnodiging_status = 'afgemeld'
   // A database error on the stopped list: no list rather than a wrong one.
   staat.fout['select:stop_verzoeken'] = { code: 'XX000', message: 'boom' }
   assert.equal((await kandidatenRoute.GET(new Request(`https://comp.test/api/invallers/kandidaten?groep_id=${U(50)}&speler_id=${U(51)}`))).status, 500)

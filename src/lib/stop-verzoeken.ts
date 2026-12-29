@@ -26,6 +26,25 @@ async function inStukken<T>(ids: string[], laad: (stuk: string[]) => PromiseLike
   return alles
 }
 
+// The rule for "stopped": a request with status 'afgehandeld' in this competition AND a deelnames row for it that is
+// not 'bevestigd'. A player who was added again after stopping is 'bevestigd' and counts as a participant again.
+// Of these player ids, the ones that are 'bevestigd' in this competition. Throws on a database error.
+async function bevestigdIn(admin: SupabaseClient, wedstrijdId: string, spelerIds: string[]): Promise<Set<string>> {
+  const rijen = await inStukken<{ speler_id: string }>(spelerIds, stuk =>
+    admin.from('deelnames').select('speler_id').eq('wedstrijd_id', wedstrijdId).in('speler_id', stuk).eq('uitnodiging_status', 'bevestigd'))
+  return new Set(rijen.map(r => r.speler_id))
+}
+
+// The players who stopped in this competition, by the rule above. Throws on a database error.
+export async function gestopteSpelerIds(admin: SupabaseClient, wedstrijdId: string): Promise<Set<string>> {
+  const { data, error } = await admin.from('stop_verzoeken').select('speler_id').eq('wedstrijd_id', wedstrijdId).eq('status', 'afgehandeld')
+  if (error) throw error
+  const ids = [...new Set((data ?? []).map(r => r.speler_id as string))]
+  if (ids.length === 0) return new Set()
+  const bevestigd = await bevestigdIn(admin, wedstrijdId, ids)
+  return new Set(ids.filter(id => !bevestigd.has(id)))
+}
+
 type GroepRij = { id: string; ronde_id: string; baan_nummer: number; status: string | null; captain_speler_id: string | null }
 type GroepSpelerRij = { groep_id: string; speler_id: string; is_invaller: boolean | null; afwezig: boolean | null; vervangt_speler_id: string | null }
 
@@ -75,9 +94,10 @@ export async function resterendeMatches(admin: SupabaseClient, wedstrijdId: stri
   return resultaat
 }
 
-// The players of one competition with an open request, and those whose request was handled while matches remain.
-// One entry per player: an open request wins over a handled one; otherwise the newest handled one. With metReden the
-// reason is included (only for the competition page). Throws on a database error.
+// The players of one competition with an open request, and those who stopped (a handled request and no longer
+// 'bevestigd', see gestopteSpelerIds) while matches remain. One entry per player: an open request wins over a handled
+// one; otherwise the newest handled one. With metReden the reason is included (only for the competition page).
+// Throws on a database error.
 export async function stopSpelers(admin: SupabaseClient, wedstrijdId: string, { metReden }: { metReden: boolean }): Promise<StopSpeler[]> {
   const { data: rijen, error } = await admin
     .from('stop_verzoeken')
@@ -94,6 +114,14 @@ export async function stopSpelers(admin: SupabaseClient, wedstrijdId: string, { 
     if (!huidig || (huidig.status !== 'open' && rij.status === 'open')) {
       perSpeler.set(id, { verzoek_id: rij.id as string, status: rij.status as 'open' | 'afgehandeld', reden: (rij.reden as string | null) ?? null, aangevraagd_op: (rij.aangevraagd_op as string | null) ?? null })
     }
+  }
+  if (perSpeler.size === 0) return []
+
+  // A handled request of a player who is 'bevestigd' again (added back after stopping) no longer counts.
+  const afgehandeld = [...perSpeler].filter(([, v]) => v.status === 'afgehandeld').map(([id]) => id)
+  if (afgehandeld.length > 0) {
+    const weerBevestigd = await bevestigdIn(admin, wedstrijdId, afgehandeld)
+    for (const id of weerBevestigd) perSpeler.delete(id)
   }
   if (perSpeler.size === 0) return []
 

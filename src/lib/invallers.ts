@@ -4,6 +4,7 @@
 import { createClient as createAdmin, type SupabaseClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { wedstrijdToegang } from '@/lib/api-auth'
+import { gestopteSpelerIds } from '@/lib/stop-verzoeken'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SPORTEN = ['padel', 'tennis', 'badminton', 'squash', 'pickleball']
@@ -186,16 +187,15 @@ export async function bevestigdeDeelnemers(admin: SupabaseClient, wedstrijdId: s
   return ids
 }
 
-// Speler ids whose request to leave this competition was confirmed (stop_verzoeken status 'afgehandeld'): never a
-// substitute in it. null on a database error.
+// Speler ids who stopped in this competition (a handled request to leave and no longer 'bevestigd', see
+// lib/stop-verzoeken.ts gestopteSpelerIds): never a substitute in it. A player who is 'bevestigd' again is a
+// participant, so bevestigdeDeelnemers already excludes them. null on a database error.
 export async function gestopteSpelers(admin: SupabaseClient, wedstrijdId: string): Promise<Set<string> | null> {
-  const { data, error } = await admin
-    .from('stop_verzoeken')
-    .select('speler_id')
-    .eq('wedstrijd_id', wedstrijdId)
-    .eq('status', 'afgehandeld')
-  if (error) return null
-  return new Set((data ?? []).map(r => r.speler_id as string))
+  try {
+    return await gestopteSpelerIds(admin, wedstrijdId)
+  } catch {
+    return null
+  }
 }
 
 // Speler ids in any groep_spelers row of any group of the round (planned players and substitutes).
